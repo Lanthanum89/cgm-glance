@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.windowInsetsTopHeight
@@ -207,8 +208,9 @@ private fun Card(
                 title, Modifier.weight(1f), color = look.c(if (look.poster) Swatch.TEXT else Swatch.MUTED), fontFamily = look.font(look.poster),
                 fontWeight = if (look.poster) FontWeight.Bold else FontWeight.Normal, fontSize = if (look.poster) 19.sp else 16.sp,
             )
-            if (!slot.open && summary != null) Text(summary, Modifier.padding(end = 10.dp), color = look.c(Swatch.TEXT), fontFamily = look.font(), fontSize = 17.sp)
-            Text(if (slot.open) "Hide" else "Show", color = look.c(Swatch.MUTED), fontFamily = look.font(), fontSize = 14.sp)
+            if (!slot.open && summary != null) Number(look, summary, Modifier)
+            // As wide for Hide as for Show, so the figures beside it line up from card to card.
+            Text(if (slot.open) "Hide" else "Show", Modifier.widthIn(min = 52.dp), textAlign = TextAlign.End, color = look.c(Swatch.MUTED), fontFamily = look.font(), fontSize = 14.sp)
         }
         if (!slot.open && slot.id == CardId.RANGE) stats(s.readings, s.band, today)?.let { RangeBar(look, it, Modifier.padding(bottom = 14.dp)) }
         if (slot.open) Column(Modifier.fillMaxWidth().padding(bottom = 14.dp)) {
@@ -269,15 +271,22 @@ private fun RangeCard(look: Look, s: Snapshot, now: Long, midnight: Long) {
     Big(look, day?.let { "${it.inRange}%" } ?: "--")
     if (day != null) {
         RangeBar(look, day, Modifier.padding(vertical = 8.dp))
-        Small(look, "${day.below}% below ${mmol(s.band.low)}, ${day.above}% above ${mmol(s.band.high)}")
+        Pair(look, "Below ${mmol(s.band.low)}", "${day.below}%")
+        Pair(look, "Above ${mmol(s.band.high)}", "${day.above}%")
         val coverage = (day.count * 100 / ((now - midnight) / (5 * MIN)).coerceAtLeast(1)).coerceAtMost(100)
         if (coverage < 80) Small(look, "Only $coverage% of today has readings")
     }
-    Pair(look, "Under 3.9 today", day?.let { "${it.hypo}%" + if (it.hypo >= HYPO_WARN_PCT) ", over the 4% target" else "" })
-    Pair(look, "Last night, 22:00 to 07:00", stats(s.readings, s.band, atHour(midnight, 22, -1), atHour(midnight, 7))?.let { "${it.inRange}%" })
-    val week = stats(s.readings, s.band, now - 7 * DAY)
-    Pair(look, "Last 7 days", week?.let { "${it.inRange}%" })
-    Pair(look, "Under 3.9, last 7 days", week?.let { "${it.hypo}%" })
+    Row(Modifier.fillMaxWidth().padding(top = 14.dp)) {
+        Spacer(Modifier.weight(1.3f))
+        listOf("In range", "Under 3.9").forEach {
+            Text(it, Modifier.weight(1f), color = look.c(Swatch.MUTED), fontFamily = look.font(), fontSize = 14.sp, textAlign = TextAlign.End)
+        }
+    }
+    RangeRow(look, "Today", day)
+    RangeRow(look, "Last night", stats(s.readings, s.band, atHour(midnight, 22, -1), atHour(midnight, 7)))
+    RangeRow(look, "Last 7 days", stats(s.readings, s.band, now - 7 * DAY))
+    if (day != null && day.hypo >= HYPO_WARN_PCT) Small(look, "Under 3.9 today is over the 4% target")
+    Small(look, "Last night is 22:00 to 07:00")
 }
 
 @Composable
@@ -318,7 +327,11 @@ private fun LifeBody(look: Look, life: Life, start: Start?, session: Long, now: 
         Spacer(Modifier.fillMaxWidth(life.used).fillMaxHeight().background(Color(look.tier(life.tier))))
     }
     val end = start?.let { it.t + session }
-    Small(look, if (end == null) "No change found in the feed" else (if (end > now) "Ends " else "Ended ") + dayClock(end) + if (start.byHand) ", marked by hand" else "")
+    if (end == null) Small(look, "No change found in the feed")
+    else {
+        Pair(look, if (end > now) "Ends" else "Ended", dayClock(end))
+        if (start.byHand) Small(look, "Marked by hand")
+    }
 }
 
 /** For a change the feed hasn't logged. The later of the feed and the mark wins. */
@@ -346,7 +359,22 @@ private fun Big(look: Look, text: String) =
 private fun Small(look: Look, text: String) = Text(text, color = look.c(Swatch.MUTED), fontFamily = look.font(), fontSize = 15.sp)
 
 @Composable
-private fun Pair(look: Look, name: String, value: String?) = Row(Modifier.fillMaxWidth().padding(top = 4.dp), Arrangement.SpaceBetween) {
-    Text(name, color = look.c(Swatch.MUTED), fontFamily = look.font(), fontSize = 17.sp)
-    Text(value ?: "--", color = look.c(Swatch.TEXT), fontFamily = look.font(), fontSize = 17.sp, textAlign = TextAlign.End)
+private fun Pair(look: Look, name: String, value: String?) = Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), Arrangement.spacedBy(12.dp)) {
+    Text(name, Modifier.weight(1f).alignByBaseline(), color = look.c(Swatch.TEXT), fontFamily = look.font(), fontSize = 17.sp)
+    Number(look, value, Modifier.alignByBaseline())
+}
+
+/** Every figure in a card: bold, and lined up on the right. */
+@Composable
+private fun Number(look: Look, value: String?, modifier: Modifier) = Text(
+    value ?: "--", modifier, color = look.c(Swatch.TEXT), textAlign = TextAlign.End,
+    style = TextStyle(fontFamily = look.font(true), fontWeight = FontWeight.Bold, fontSize = 18.sp, fontFeatureSettings = "tnum"),
+)
+
+/** One line of the time in range table. */
+@Composable
+private fun RangeRow(look: Look, name: String, st: Stats?) = Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+    Text(name, Modifier.weight(1.3f).alignByBaseline(), color = look.c(Swatch.TEXT), fontFamily = look.font(), fontSize = 17.sp)
+    Number(look, st?.let { "${it.inRange}%" }, Modifier.weight(1f).alignByBaseline())
+    Number(look, st?.let { "${it.hypo}%" }, Modifier.weight(1f).alignByBaseline())
 }

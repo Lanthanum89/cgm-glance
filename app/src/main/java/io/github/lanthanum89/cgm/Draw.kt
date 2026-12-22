@@ -72,7 +72,12 @@ fun drawIcon(c: Canvas, size: Float, ok: Boolean, color: Int) {
 fun drawGraph(c: Canvas, w: Float, h: Float, dp: Float, look: Look, list: List<Reading>, band: Band, now: Long, hours: Int, ink: Int? = null) {
     val from = now - hours * HOUR
     val xs = list.filter { it.t in from..now }
-    val left = if (ink == null) 26 * dp else 0f
+    val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = look.color(Swatch.MUTED)
+        textSize = 12 * dp
+        typeface = Faces.of(look.font, true)
+    }
+    val left = if (ink == null) text.measureText(mmol(band.high)) + 6 * dp else 0f
     val bottom = if (ink == null) h - 18 * dp else h
     val right = w - 6 * dp
     val lo = 36.0
@@ -88,11 +93,6 @@ fun drawGraph(c: Canvas, w: Float, h: Float, dp: Float, look: Look, list: List<R
     c.drawLine(left, y(HYPO_MGDL), right, y(HYPO_MGDL), stroke(low, dp).apply { pathEffect = DashPathEffect(floatArrayOf(4 * dp, 3 * dp), 0f) })
 
     if (ink == null) {
-        val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = look.color(Swatch.MUTED)
-            textSize = 11 * dp
-            typeface = Faces.of(look.font)
-        }
         c.drawText(mmol(band.high), 0f, y(band.high) + 4 * dp, text)
         c.drawText(mmol(HYPO_MGDL), 0f, y(HYPO_MGDL) + 4 * dp, text)
         c.drawText("${hours}h ago", left, h - 3 * dp, text)
