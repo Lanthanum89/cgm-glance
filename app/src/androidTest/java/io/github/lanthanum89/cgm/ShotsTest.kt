@@ -30,6 +30,7 @@ class ShotsTest {
     private fun shot(name: String) {
         Thread.sleep(1500)
         inst.waitForIdleSync()
+        clearHang()
         File(dir, "$name.png").outputStream().use { inst.uiAutomation.takeScreenshot().compress(Bitmap.CompressFormat.PNG, 90, it) }
     }
 
@@ -55,6 +56,15 @@ class ShotsTest {
         return look(inst.uiAutomation.rootInActiveWindow)
     }
 
+    /** The emulator's own launcher can hang, and the message about it covers the app and blocks every touch. */
+    private fun clearHang() {
+        val message = find { it.endsWith("isn't responding") } ?: return
+        check("${message.text}".contains("Launcher")) { "${message.text}" }
+        val at = Rect().also { checkNotNull(find { it == "Close app" }).getBoundsInScreen(it) }
+        shell("input tap ${at.centerX()} ${at.centerY()}")
+        Thread.sleep(1500)
+    }
+
     private fun graph() = checkNotNull(find { it.startsWith("Graph of") || it.startsWith("Graph from") }) { "no graph on screen" }
 
     /** Opens the app on these readings, without the notices that opening it brings up. */
@@ -64,6 +74,7 @@ class ShotsTest {
             Thread.sleep(7000) // long enough for the failed fetch to come back and any nudge to slide away
             Store.show(s)
             Thread.sleep(1000)
+            clearHang()
             then()
         }
     }
