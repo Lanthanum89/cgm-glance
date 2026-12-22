@@ -12,7 +12,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
-import android.content.res.Configuration
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
@@ -95,11 +94,6 @@ class GlucoseService : Service() {
     private fun paint() {
         Alerts.post(this, Alerts.READING_ID, Alerts.reading(this))
         updateWidgets(this)
-    }
-
-    override fun onConfigurationChanged(newConfig: Configuration) {
-        super.onConfigurationChanged(newConfig)
-        updateWidgets(this) // dark mode switched
     }
 
     override fun onDestroy() {

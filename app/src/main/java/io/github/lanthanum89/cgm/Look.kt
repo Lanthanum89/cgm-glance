@@ -21,7 +21,7 @@ enum class Font(val title: String, val family: String) {
 }
 
 enum class Mode(val title: String) {
-    AUTO("Poster by day, Night clock in dark mode"), POSTER("Always Poster"), NIGHT("Always Night clock")
+    AUTO("Poster by day, Night clock from sunset to sunrise"), POSTER("Always Poster"), NIGHT("Always Night clock")
 }
 
 enum class Swatch(val key: String, val title: String) {

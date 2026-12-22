@@ -64,8 +64,8 @@ data class Settings(
     fun sensor(s: Snapshot) = startOf(s.sensorFeed, sensorMark, sensorIgnored)
     fun pod(s: Snapshot) = startOf(listOfNotNull(s.podFeed), podMark)
 
-    fun look(dark: Boolean) = when (mode) {
-        Mode.AUTO -> if (dark) night else poster
+    fun look(now: Long) = when (mode) {
+        Mode.AUTO -> if (sunIsDown(now)) night else poster
         Mode.POSTER -> poster
         Mode.NIGHT -> night
     }

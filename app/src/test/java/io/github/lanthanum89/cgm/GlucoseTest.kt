@@ -162,4 +162,19 @@ class GlucoseTest {
         assertNull(cleanLink("not a link"))
         assertNull(cleanLink(""))
     }
+
+    /** Published Birmingham sunrise and sunset times in UTC, checked 15 minutes either side. */
+    @Test fun nightRunsFromSunsetToSunrise() {
+        fun check(day: String, sunrise: String, sunset: String) {
+            fun at(time: String) = java.time.Instant.parse("${day}T$time:00Z").toEpochMilli()
+            assertTrue(sunIsDown(at(sunrise) - 15 * MIN))
+            assertFalse(sunIsDown(at(sunrise) + 15 * MIN))
+            assertFalse(sunIsDown(at(sunset) - 15 * MIN))
+            assertTrue(sunIsDown(at(sunset) + 15 * MIN))
+            assertTrue(sunIsDown(at("00:00")))
+            assertFalse(sunIsDown(at("12:00")))
+        }
+        check("2026-06-21", "03:44", "20:34")
+        check("2026-12-21", "08:15", "15:55")
+    }
 }

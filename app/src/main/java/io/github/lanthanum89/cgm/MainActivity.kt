@@ -14,7 +14,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -56,9 +55,9 @@ class MainActivity : ComponentActivity() {
     private fun Root(resumed: Int) {
         val settings by Store.settings.collectAsState()
         val snapshot by Store.snapshot.collectAsState()
-        val look = settings.look(isSystemInDarkTheme())
         var inSettings by rememberSaveable { mutableStateOf(false) }
         var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+        val look = settings.look(now)
         LaunchedEffect(resumed) {
             while (true) {
                 now = System.currentTimeMillis()

@@ -1,10 +1,15 @@
 package io.github.lanthanum89.cgm
 
 import java.util.Locale
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.asin
+import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 // Pure logic, ported from the Stream Deck plugin (plugin.js). No Android imports, so it is unit tested.
@@ -248,4 +253,20 @@ fun nextWait(lastReading: Long?, fails: Int, now: Long): Long {
 fun recheckLeft(startedAt: Long?, now: Long): Int? {
     if (startedAt == null || now > startedAt + RECHECK_MS + RECHECK_DROP_MS) return null
     return max(0L, (startedAt + RECHECK_MS - now + MIN - 1) / MIN).toInt()
+}
+
+/**
+ * True between sunset and sunrise. Worked out for the middle of England, so the app needs no location permission.
+ * Elsewhere in the UK it is up to about half an hour out. Standard low precision sun position formula.
+ */
+fun sunIsDown(now: Long, lat: Double = 52.5, lon: Double = -1.5): Boolean {
+    fun rad(deg: Double) = deg * PI / 180
+    val d = now / DAY.toDouble() - 10957.5 // days since noon on 1 January 2000
+    val g = rad(357.529 + 0.98560028 * d)
+    val l = rad(280.459 + 0.98564736 * d + 1.915 * sin(g) + 0.020 * sin(2 * g))
+    val tilt = rad(23.439)
+    val declination = asin(sin(tilt) * sin(l))
+    val hourAngle = rad(280.46062 + 360.98564737 * d + lon) - atan2(cos(tilt) * sin(l), cos(l))
+    val height = asin(sin(rad(lat)) * sin(declination) + cos(rad(lat)) * cos(declination) * cos(hourAngle))
+    return height < rad(-0.833) // the sun's top edge touching the horizon
 }

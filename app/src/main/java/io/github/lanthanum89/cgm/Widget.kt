@@ -4,7 +4,6 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
-import android.content.res.Configuration
 import android.os.Bundle
 import android.os.SystemClock
 import android.text.SpannableString
@@ -18,9 +17,6 @@ class WidgetProvider : AppWidgetProvider() {
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) = updateWidgets(context)
 }
 
-fun isDark(context: Context) =
-    context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
-
 fun updateWidgets(context: Context) {
     val m = AppWidgetManager.getInstance(context)
     for (id in m.getAppWidgetIds(ComponentName(context, WidgetProvider::class.java))) {
@@ -28,7 +24,7 @@ fun updateWidgets(context: Context) {
         m.updateAppWidget(
             id,
             widget(
-                context, Store.settings.value.look(isDark(context)),
+                context, Store.settings.value.look(System.currentTimeMillis()),
                 o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 300), o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 110),
             )
         )
