@@ -19,7 +19,7 @@ The readings in these pictures are made up.
 
 - **Reading at a glance:** value, trend arrow, delta, and how old the reading is. After 15 minutes it says "No data" instead of showing an old value as current. Amber means out of range or heading there: high, low down to 3.0, or a low on its way. Red is kept for under 3.0 and for 13.9 and over.
 - **Two looks:** Light by day and Dark from sunset to sunrise, or one of them all the time. Light fills the top of the screen with the state's colour. Dark tints its background with it, so the state still shows at a glance without lighting up the room. Sunset is worked out for the middle of England, so no location permission is needed.
-- **A graph you can explore:** pinch to zoom between an hour and a day, drag sideways to go back through the last 7 days, and tap to see one reading and its time. Dots or a line, both teal in range, amber above it and red below.
+- **A graph you can explore:** pinch to zoom between an hour and a day, drag sideways to go back through the last 7 days, and tap to see one reading and its time. Dots or a line, both teal in range, amber outside it and red under 3.0.
 - **Time in range:** today, last night (22:00 to 07:00) and the last 7 days, each with the share of readings under 3.9. That share turns red at 4% or more, because the usual target is less than 4%.
 - **Cards you can fold, hide and drag into order:** graph, last bolus and carbs with insulin and carbs on board, time in range, sensor life, pod life, delta, and statistics (average, variation and time in each zone, with GMI and estimated HbA1c on the 7 days view).
 - **Make it your own:** one of seven fonts, reading size, graph length and style, and every colour. A look can be copied and pasted as text.
