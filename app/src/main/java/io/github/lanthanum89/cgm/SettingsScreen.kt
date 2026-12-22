@@ -52,6 +52,19 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.zIndex
+import kotlin.math.roundToInt
 
 @Composable
 private fun Page(content: @Composable () -> Unit) = Column(
@@ -137,22 +150,8 @@ fun SettingsScreen(s: Settings, onBack: () -> Unit, onLink: (String) -> Unit) {
         }
 
         Heading("What shows, and in what order")
-        look.cards.forEachIndexed { i, slot ->
-            fun move(by: Int) = edit { l -> l.copy(cards = l.cards.toMutableList().apply { add(i + by, removeAt(i)) }) }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Row(
-                    Modifier.weight(1f).heightIn(min = 48.dp).toggleable(slot.on, role = Role.Checkbox) { on ->
-                        edit { l -> l.copy(cards = l.cards.map { if (it.id == slot.id) it.copy(on = on) else it }) }
-                    },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Checkbox(slot.on, null, Modifier.padding(end = 12.dp))
-                    Body(slot.id.title)
-                }
-                TextButton({ move(-1) }, Modifier.semantics { contentDescription = "Move ${slot.id.title} up" }, enabled = i > 0) { Text("Up") }
-                TextButton({ move(1) }, Modifier.semantics { contentDescription = "Move ${slot.id.title} down" }, enabled = i < look.cards.lastIndex) { Text("Down") }
-            }
-        }
+        Body("Drag the handle to change the order.")
+        CardOrder(look.cards) { change -> edit { it.copy(cards = change(it.cards)) } }
 
         Heading("Colours")
         Swatch.entries.forEach { sw -> key(night, sw, look.color(sw)) { ColourRow(look, sw) { c -> edit { it.copy(colors = it.colors + (sw to c)) } } } }
@@ -175,6 +174,68 @@ fun SettingsScreen(s: Settings, onBack: () -> Unit, onLink: (String) -> Unit) {
 
         Heading("Feed")
         OutlinedButton({ changingLink = true }) { Text("Change share link") }
+    }
+}
+
+/** Tick to show a card, drag its handle to move it. The others make room as it passes, and the new order is saved on letting go. */
+@Composable
+private fun CardOrder(cards: List<CardSlot>, onChange: ((List<CardSlot>) -> List<CardSlot>) -> Unit) = Column {
+    var held by remember { mutableStateOf<CardId?>(null) }
+    var dragged by remember { mutableFloatStateOf(0f) }
+    var rowHeight by remember { mutableIntStateOf(1) }
+    val now by rememberUpdatedState(cards)
+    fun from() = now.indexOfFirst { it.id == held }
+    fun to() = (from() + (dragged / rowHeight).roundToInt()).coerceIn(now.indices)
+    fun drop() {
+        val from = from()
+        val to = to()
+        held = null
+        dragged = 0f
+        if (from >= 0 && from != to) onChange { it.moved(from, to) }
+    }
+    cards.forEachIndexed { i, slot ->
+        key(slot.id) {
+            val isHeld = held == slot.id
+            val shift = when {
+                held == null -> 0f
+                isHeld -> dragged
+                i in from() + 1..to() -> -rowHeight.toFloat()
+                i in to()..<from() -> rowHeight.toFloat()
+                else -> 0f
+            }
+            Row(
+                Modifier.fillMaxWidth().zIndex(if (isHeld) 1f else 0f).graphicsLayer { translationY = shift }
+                    .background(if (isHeld) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.background)
+                    .onSizeChanged { rowHeight = it.height },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    Modifier.weight(1f).heightIn(min = 48.dp).toggleable(slot.on, role = Role.Checkbox) { on ->
+                        onChange { l -> l.map { if (it.id == slot.id) it.copy(on = on) else it } }
+                    }.semantics {
+                        // Dragging doesn't work with a screen reader, so it gets these instead.
+                        customActions = listOfNotNull(
+                            CustomAccessibilityAction("Move up") { onChange { it.moved(i, i - 1) }; true }.takeIf { i > 0 },
+                            CustomAccessibilityAction("Move down") { onChange { it.moved(i, i + 1) }; true }.takeIf { i < cards.lastIndex },
+                        )
+                    },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(slot.on, null, Modifier.padding(end = 12.dp))
+                    Body(slot.id.title)
+                }
+                val ink = MaterialTheme.colorScheme.onSurfaceVariant
+                Canvas(
+                    Modifier.size(48.dp).pointerInput(slot.id) {
+                        detectVerticalDragGestures(
+                            onDragStart = { held = slot.id; dragged = 0f }, onDragEnd = ::drop, onDragCancel = { held = null; dragged = 0f },
+                        ) { change, by -> change.consume(); dragged += by }
+                    }
+                ) {
+                    for (y in listOf(18.dp, 24.dp, 30.dp)) drawLine(ink, Offset(14.dp.toPx(), y.toPx()), Offset(34.dp.toPx(), y.toPx()), 2.dp.toPx())
+                }
+            }
+        }
     }
 }
 

@@ -6,11 +6,14 @@ import android.widget.FrameLayout
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 import kotlin.math.sin
+
+private const val DRAG_Y = 756
 
 /** Opens the real app on made-up readings and saves pictures of it. */
 @RunWith(AndroidJUnit4::class)
@@ -98,7 +101,18 @@ class ShotsTest {
             shot("07-folded")
             shell("input tap 960 190") // Settings, top right
             shot("08-settings-1")
-            for (k in 2..4) { shell("input swipe 500 1900 500 500 600"); shot("08-settings-$k") }
+            for (k in 2..4) {
+                shell("input swipe 500 1900 500 500 600")
+                shot("08-settings-$k")
+                if (k == 2) {
+                    // Drag Graph's handle down two rows. The place comes from the picture just taken.
+                    val row = 48 * context.resources.displayMetrics.density
+                    val before = Store.settings.value.poster.cards.map { it.id }
+                    shell("input swipe 965 $DRAG_Y 965 ${(DRAG_Y + 2 * row).toInt()} 1500")
+                    shot("09-reordered")
+                    assertEquals(before.moved(0, 2), Store.settings.value.poster.cards.map { it.id })
+                }
+            }
         }
     }
 }

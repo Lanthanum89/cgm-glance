@@ -23,6 +23,15 @@ class LookTest {
         assertNull(parseSettings("hello"))
     }
 
+    @Test fun movesAnItemEitherWay() {
+        val l = listOf("a", "b", "c", "d")
+        assertEquals(listOf("b", "c", "a", "d"), l.moved(0, 2))
+        assertEquals(listOf("d", "a", "b", "c"), l.moved(3, 0))
+        assertEquals(l, l.moved(1, 1))
+        assertEquals(listOf("b", "c", "d", "a"), l.moved(0, 9))
+        assertEquals(listOf("c", "a", "b", "d"), l.moved(2, -1))
+    }
+
     @Test fun builtInLooksAreReadable() {
         for (l in listOf(Look.POSTER, Look.NIGHT)) {
             val bg = l.color(Swatch.BG)

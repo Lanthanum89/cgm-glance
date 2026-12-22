@@ -14,6 +14,9 @@ enum class CardId(val title: String) {
 
 data class CardSlot(val id: CardId, val on: Boolean, val open: Boolean = id != CardId.STATS && id != CardId.DETAILS)
 
+/** The list with one item taken out and put back somewhere else. A place off the end means the end. */
+fun <T> List<T>.moved(from: Int, to: Int): List<T> = toMutableList().apply { add(to.coerceIn(indices), removeAt(from)) }
+
 /** Drawn with the files in res/font where Faces has one, because some phones swap their own font in for the standard names. */
 enum class Font(val title: String, val family: String) {
     CONDENSED("Condensed", "sans-serif-condensed"), PHONE("Phone's own", "sans-serif"), LIGHT("Light", "sans-serif-light"),
