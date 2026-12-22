@@ -355,8 +355,8 @@ private fun Fact(look: Look, name: String, value: String?) = Row(Modifier.fillMa
 
 /** Every figure in a card: bold, and lined up on the right. */
 @Composable
-private fun Figure(look: Look, value: String?, modifier: Modifier) = Text(
-    value ?: "--", modifier, color = look.c(Swatch.TEXT), textAlign = TextAlign.End,
+private fun Figure(look: Look, value: String?, modifier: Modifier, sw: Swatch = Swatch.TEXT) = Text(
+    value ?: "--", modifier, color = look.c(sw), textAlign = TextAlign.End,
     style = TextStyle(fontFamily = look.font(true), fontWeight = FontWeight.Bold, fontSize = 18.sp, fontFeatureSettings = "tnum"),
 )
 
@@ -368,5 +368,6 @@ private fun RangeRow(look: Look, name: String, st: Stats?, hours: String? = null
         if (hours != null) Small(look, hours)
     }
     Figure(look,st?.let { "${it.inRange}%" }, Modifier.weight(1f).alignByBaseline())
-    Figure(look,st?.let { "${it.hypo}%" }, Modifier.weight(1f).alignByBaseline())
+    // Red, as lows are on the graph, when it misses the target given under the table.
+    Figure(look,st?.let { "${it.hypo}%" }, Modifier.weight(1f).alignByBaseline(), if ((st?.hypo ?: 0) >= HYPO_TARGET_PCT) Swatch.G_LOW else Swatch.TEXT)
 }

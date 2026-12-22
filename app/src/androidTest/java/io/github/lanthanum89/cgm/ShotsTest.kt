@@ -133,6 +133,12 @@ class ShotsTest {
             shot("10-mgdl-1")
             for (k in 2..5) { shell("input swipe 500 1900 500 500 600"); shot("10-mgdl-$k") }
         }
-        Store.change { it.copy(units = Units.MMOL) }
+        // Time in range on its own, with enough of today under 3.9 to miss the target
+        fun Look.rangeOnly() = copy(cards = cards.map { c -> c.copy(on = c.id == CardId.RANGE, open = true) })
+        for (mode in listOf(Mode.POSTER, Mode.NIGHT)) {
+            Store.change { it.copy(units = Units.MMOL, mode = mode, poster = Look.POSTER.rangeOnly(), night = Look.NIGHT.rangeOnly()) }
+            Store.show(demo(61.0, 0.0))
+            ActivityScenario.launch(MainActivity::class.java).use { shot("11-range-${mode.name.lowercase()}") }
+        }
     }
 }
