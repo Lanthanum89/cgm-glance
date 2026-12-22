@@ -225,6 +225,30 @@ class GlucoseTest {
         assertNull(cleanLink(""))
     }
 
+    @Test fun graphMovesAndStopsAtBothEnds() {
+        val v = GraphView(3 * HOUR)
+        val back = v.moved(-2 * HOUR, now)
+        assertEquals(now - 2 * HOUR, back.end(now))
+        assertEquals(now - 5 * HOUR, back.start(now))
+        assertEquals(v, back.moved(5 * HOUR, now)) // back at now, and following it again
+        assertEquals(now - 7 * DAY, v.moved(-30 * DAY, now).start(now))
+    }
+
+    @Test fun graphZoomsAroundTheFingers() {
+        val v = GraphView(4 * HOUR, now - 6 * HOUR)
+        val near = v.zoomed(2f, 0.5f, now)
+        assertEquals(2 * HOUR, near.ms)
+        assertEquals(now - 7 * HOUR, near.end(now)) // the middle hasn't moved
+        assertEquals(GraphView(HOUR), GraphView(3 * HOUR).zoomed(50f, 1f, now)) // no closer than an hour, still at now
+        assertEquals(GraphView(DAY), GraphView(3 * HOUR).zoomed(0.01f, 0.5f, now)) // no wider than a day, nor past now
+    }
+
+    @Test fun graphPicksTheNearestReadingOnShow() {
+        val list = run(100.0, 110.0, 120.0)
+        assertEquals(110.0, GraphView(HOUR).nearest(list, now - 6 * MIN, now)!!.mgdl, 0.0)
+        assertNull(GraphView(HOUR, now - DAY).nearest(list, now - DAY, now))
+    }
+
     /** Published Birmingham sunrise and sunset times in UTC, checked 15 minutes either side. */
     @Test fun nightRunsFromSunsetToSunrise() {
         fun check(day: String, sunrise: String, sunset: String) {

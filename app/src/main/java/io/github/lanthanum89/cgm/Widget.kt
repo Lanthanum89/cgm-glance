@@ -77,7 +77,7 @@ fun widget(context: Context, look: Look, widthDp: Int, heightDp: Int): RemoteVie
         v.setImageViewBitmap(R.id.graph, bitmap(w, h) {
             // In the graph's own colours. Light's widget is filled with the state's colour, which would swallow them,
             // so there the graph sits on a panel of the look's background.
-            drawGraph(it, w.toFloat(), h.toFloat(), d, look, s.readings, s.band, now, 3, labels = false, panel = look.color(Swatch.BG).takeIf { look.poster })
+            drawGraph(it, w.toFloat(), h.toFloat(), d, look, s.readings, s.band, now, GraphView(3 * HOUR), labels = false, panel = look.color(Swatch.BG).takeIf { look.poster })
         })
     }
     v.setContentDescription(

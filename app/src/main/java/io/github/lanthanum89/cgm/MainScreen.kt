@@ -3,6 +3,13 @@ package io.github.lanthanum89.cgm
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -31,6 +38,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -38,10 +47,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
@@ -180,6 +193,8 @@ private fun Card(
     onToggle: () -> Unit,
 ) {
     val today = midnight(now)
+    val usual = GraphView(look.hours * HOUR)
+    var view by remember(usual) { mutableStateOf(usual) }
     val sensor = s.sensorStart
     val pod = s.podFeed
     val sensorLife = sensorLife(sensor, now)
@@ -188,7 +203,7 @@ private fun Card(
     val iob = insulin?.iob?.let { "%.2f U".format(it) }
     val bolus = s.doses?.bolus?.let { "%.2f U at %s".format(it.amount, recentClock(it.t, now)) } // only for the folded card
     val (title, summary) = when (slot.id) {
-        CardId.GRAPH -> "Last ${look.hours} hours" to null
+        CardId.GRAPH -> (if (view == usual || !slot.open) "Last ${look.hours} hours" else "Graph") to null
         CardId.INSULIN -> "Insulin and carbs" to (iob ?: bolus ?: "--")
         CardId.RANGE -> "In range today" to (stats(s.readings, s.band, today)?.let { "${it.inRange}%" } ?: "--")
         CardId.SENSOR -> sensorLife.title to sensorLife.value
@@ -215,12 +230,7 @@ private fun Card(
         if (!slot.open && slot.id == CardId.RANGE) stats(s.readings, s.band, today)?.let { RangeBar(look, it, Modifier.padding(bottom = 14.dp)) }
         if (slot.open) Column(Modifier.fillMaxWidth().padding(bottom = 14.dp)) {
             when (slot.id) {
-                CardId.GRAPH -> {
-                    val words = "Graph of the last ${look.hours} hours"
-                    Canvas(Modifier.fillMaxWidth().height(190.dp).semantics { contentDescription = words }) {
-                        drawIntoCanvas { drawGraph(it.nativeCanvas, size.width, size.height, density, look, s.readings, s.band, now, look.hours) }
-                    }
-                }
+                CardId.GRAPH -> GraphCard(look, s, now, view, usual) { view = it }
                 CardId.INSULIN -> {
                     // The feed answered, but with neither on board figure: the share link isn't passing them on.
                     val bare = insulin != null && insulin.iob == null && insulin.cob == null
@@ -254,6 +264,64 @@ private fun Card(
                 }
             }
         }
+    }
+}
+
+/** The graph. Pinch to zoom, drag sideways to go back, tap for one reading. Dragging up or down still scrolls the screen. */
+@Composable
+private fun GraphCard(look: Look, s: Snapshot, now: Long, view: GraphView, usual: GraphView, onView: (GraphView) -> Unit) {
+    var picked by remember { mutableStateOf<Reading?>(null) }
+    // The gestures below outlive a redraw, so they read the latest of these rather than what was there when they started.
+    val latest by rememberUpdatedState(Triple(look, s, now))
+    val latestView by rememberUpdatedState(view)
+    val change by rememberUpdatedState(onView)
+    fun sides(w: Int, density: Float) = graphSides(latest.first, latest.second.band, w.toFloat(), density)
+
+    val words = if (view == usual) "Graph of the last ${look.hours} hours" else "Graph from ${dayClock(view.start(now))} to ${dayClock(view.end(now))}"
+    Canvas(
+        Modifier.fillMaxWidth().height(190.dp).semantics { contentDescription = words }
+            .pointerInput(Unit) {
+                detectTapGestures { at ->
+                    val (left, right) = sides(size.width, density)
+                    val t = latestView.start(latest.third) + ((at.x - left) / (right - left) * latestView.ms).toLong()
+                    // Tapping the marked reading again clears it.
+                    picked = latestView.nearest(latest.second.readings, t, latest.third).takeIf { it != picked }
+                }
+            }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures { touch, dx ->
+                    touch.consume()
+                    val (left, right) = sides(size.width, density)
+                    change(latestView.moved((-dx / (right - left) * latestView.ms).toLong(), latest.third))
+                }
+            }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    do {
+                        // Sees two fingers before the screen's own scrolling does. One finger is left alone.
+                        val e = awaitPointerEvent(PointerEventPass.Initial)
+                        if (e.changes.count { it.pressed } > 1) {
+                            val (left, right) = sides(size.width, density)
+                            val across = ((e.calculateCentroid().x - left) / (right - left)).coerceIn(0f, 1f)
+                            val by = (-e.calculatePan().x / (right - left) * latestView.ms).toLong()
+                            change(latestView.zoomed(e.calculateZoom(), across, latest.third).moved(by, latest.third))
+                            e.changes.forEach { it.consume() }
+                        }
+                    } while (e.changes.any { it.pressed })
+                }
+            },
+    ) {
+        drawIntoCanvas { drawGraph(it.nativeCanvas, size.width, size.height, density, look, s.readings, s.band, now, view, picked = picked) }
+    }
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        val on = picked?.takeIf { it.t in view.start(now)..view.end(now) }
+        Text(
+            on?.let { "${show(it.mgdl)} ${units.label} at ${recentClock(it.t, now)}" } ?: "Tap for a reading, pinch to zoom",
+            Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+            color = look.c(if (on != null) Swatch.TEXT else Swatch.MUTED), fontFamily = look.font(on != null), fontSize = if (on != null) 17.sp else 15.sp,
+        )
+        if (view != usual) TextButton({ onView(usual) }) { Text("Reset", fontFamily = look.font()) }
     }
 }
 

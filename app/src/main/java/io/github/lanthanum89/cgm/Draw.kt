@@ -4,11 +4,14 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.DashPathEffect
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
+import android.graphics.Shader
 import android.graphics.Typeface
 import androidx.core.graphics.createBitmap
+import androidx.core.graphics.withClip
 import androidx.core.graphics.withRotation
 import kotlin.math.ceil
 import kotlin.math.max
@@ -68,29 +71,35 @@ fun drawIcon(c: Canvas, size: Float, ok: Boolean, color: Int) {
     c.drawPath(path, stroke(color, (if (ok) 3f else 2.2f) * u))
 }
 
+private fun labelPaint(look: Look, dp: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    color = look.color(Swatch.MUTED)
+    textSize = 12 * dp
+    typeface = Faces.of(look.font, true)
+}
+
+/** Where the readings start and end across a graph with labels, so a touch can be turned into a time. */
+fun graphSides(look: Look, band: Band, w: Float, dp: Float) = labelPaint(look, dp).measureText(show(band.high)) + 6 * dp to w - 6 * dp
+
 /**
  * Band shaded, 3.9 dashed, and gaps left as gaps. dp is pixels per dp. ink draws it all in one colour.
  * labels are the figures down the side and along the bottom. panel is a colour to lay behind it all,
- * for where the graph's colours would not show against what is already there.
+ * for where the graph's colours would not show against what is already there. picked is a reading to mark.
  */
 fun drawGraph(
-    c: Canvas, w: Float, h: Float, dp: Float, look: Look, list: List<Reading>, band: Band, now: Long, hours: Int,
-    ink: Int? = null, labels: Boolean = ink == null, panel: Int? = null,
+    c: Canvas, w: Float, h: Float, dp: Float, look: Look, list: List<Reading>, band: Band, now: Long, view: GraphView,
+    ink: Int? = null, labels: Boolean = ink == null, panel: Int? = null, picked: Reading? = null,
 ) {
-    val from = now - hours * HOUR
-    val xs = list.filter { it.t in from..now }
+    val from = view.start(now)
+    val to = view.end(now)
+    val xs = list.filter { it.t in from..to }
     if (panel != null) c.drawRect(0f, 0f, w, h, Paint().apply { color = panel })
-    val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = look.color(Swatch.MUTED)
-        textSize = 12 * dp
-        typeface = Faces.of(look.font, true)
-    }
-    val left = if (labels) text.measureText(show(band.high)) + 6 * dp else if (panel != null) 6 * dp else 0f
+    val text = labelPaint(look, dp)
+    val left = if (labels) graphSides(look, band, w, dp).first else if (panel != null) 6 * dp else 0f
     val bottom = if (labels) h - 18 * dp else h
     val right = w - 6 * dp
     val lo = 36.0
     val hi = max(216.0, (xs.maxOfOrNull { it.mgdl } ?: 0.0) + 18)
-    fun x(t: Long) = left + (t - from).toFloat() / (now - from) * (right - left)
+    fun x(t: Long) = left + (t - from).toFloat() / view.ms * (right - left)
     fun y(g: Double) = (6 * dp + (hi - max(g, lo)) / (hi - lo) * (bottom - 12 * dp)).toFloat()
     val low = ink ?: look.color(Swatch.G_LOW)
 
@@ -103,28 +112,46 @@ fun drawGraph(
     if (labels) {
         c.drawText(show(band.high), 0f, y(band.high) + 4 * dp, text)
         c.drawText(show(HYPO_MGDL), 0f, y(HYPO_MGDL) + 4 * dp, text)
-        c.drawText("${hours}h ago", left, h - 3 * dp, text)
+        c.drawText(if (view.to == null && view.ms % HOUR == 0L) "${view.ms / HOUR}h ago" else recentClock(from, now), left, h - 3 * dp, text)
         text.textAlign = Paint.Align.RIGHT
-        c.drawText("now", right, h - 3 * dp, text)
+        c.drawText(if (view.to == null) "now" else recentClock(to, now), right, h - 3 * dp, text)
     }
 
     val main = ink ?: look.color(Swatch.TEXT)
-    val line = ink ?: look.color(Swatch.G_OK)
     val dot = Paint(Paint.ANTI_ALIAS_FLAG)
     if (look.dots) {
-        val r = dp * when { hours > 12 -> 1.2f; hours > 3 -> 1.9f; else -> 2.8f }
+        val r = dp * when { view.ms > 12 * HOUR -> 1.2f; view.ms > 3 * HOUR -> 1.9f; else -> 2.8f }
         for (e in xs) {
             dot.color = ink ?: look.color(if (e.mgdl < band.low) Swatch.G_LOW else if (e.mgdl > band.high) Swatch.G_HIGH else Swatch.G_OK)
             c.drawCircle(x(e.t), y(e.mgdl), r, dot)
         }
     } else {
+        // Runs on to the readings just out of sight, so the line reaches the edges.
+        val near = list.filter { it.t in from - 12 * MIN..to + 12 * MIN }
         val path = Path()
-        xs.forEachIndexed { i, e ->
-            if (i > 0 && e.t - xs[i - 1].t <= 12 * MIN) path.lineTo(x(e.t), y(e.mgdl)) else path.moveTo(x(e.t), y(e.mgdl))
+        near.forEachIndexed { i, e ->
+            if (i > 0 && e.t - near[i - 1].t <= 12 * MIN) path.lineTo(x(e.t), y(e.mgdl)) else path.moveTo(x(e.t), y(e.mgdl))
         }
-        c.drawPath(path, stroke(line, 2.2f * dp))
+        val p = stroke(ink ?: look.color(Swatch.G_OK), 2.2f * dp)
+        if (ink == null) {
+            // The same colours as the dots, changing exactly where the line crosses the edge of the band.
+            val (over, ok, under) = listOf(Swatch.G_HIGH, Swatch.G_OK, Swatch.G_LOW).map(look::color)
+            val top = y(band.high) / h
+            val base = y(band.low) / h
+            p.shader = LinearGradient(
+                0f, 0f, 0f, h, intArrayOf(over, over, ok, ok, under, under), floatArrayOf(0f, top, top, base, base, 1f), Shader.TileMode.CLAMP,
+            )
+        }
+        c.withClip(left, 0f, right, h) { drawPath(path, p) }
     }
-    xs.lastOrNull()?.let { dot.color = main; c.drawCircle(x(it.t), y(it.mgdl), 4.5f * dp, dot) }
+    picked?.takeIf { it in xs }?.let {
+        c.drawLine(x(it.t), 0f, x(it.t), bottom, stroke(look.color(Swatch.MUTED), dp))
+        dot.color = main
+        c.drawCircle(x(it.t), y(it.mgdl), 6.5f * dp, dot)
+        dot.color = look.color(if (it.mgdl < band.low) Swatch.G_LOW else if (it.mgdl > band.high) Swatch.G_HIGH else Swatch.G_OK)
+        c.drawCircle(x(it.t), y(it.mgdl), 4.5f * dp, dot)
+    }
+    if (view.to == null) xs.lastOrNull()?.takeIf { it != picked }?.let { dot.color = main; c.drawCircle(x(it.t), y(it.mgdl), 4.5f * dp, dot) }
 }
 
 fun bitmap(w: Int, h: Int, draw: (Canvas) -> Unit): Bitmap = createBitmap(w, h).also { draw(Canvas(it)) }

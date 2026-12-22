@@ -2,6 +2,9 @@ package io.github.lanthanum89.cgm
 
 import android.app.NotificationManager
 import android.graphics.Bitmap
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
 import android.widget.FrameLayout
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -38,6 +41,24 @@ class ShotsTest {
             (0..2).all { ink(y + it * gap) } && !ink(y - gap / 2) && (0..2).all { !ink(y + (it + 0.5f) * gap) } && !ink(y + 3 * gap)
         }
         return checkNotNull(top) { "no drag handle on screen" } + gap.toInt()
+    }
+
+    /** Two fingers side by side, from this far either side of the middle to that far. */
+    private fun pinch(y: Float, from: Float, to: Float) {
+        val began = SystemClock.uptimeMillis()
+        val ids = Array(2) { MotionEvent.PointerProperties().apply { id = it; toolType = MotionEvent.TOOL_TYPE_FINGER } }
+        fun send(action: Int, fingers: Int, apart: Float) {
+            val at = Array(2) { i -> MotionEvent.PointerCoords().apply { x = 560 + if (i == 0) -apart else apart; this.y = y; pressure = 1f; size = 1f } }
+            val e = MotionEvent.obtain(began, SystemClock.uptimeMillis(), action, fingers, ids, at, 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0)
+            check(inst.uiAutomation.injectInputEvent(e, true)) { "touch refused" }
+            e.recycle()
+        }
+        val second = 1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT
+        send(MotionEvent.ACTION_DOWN, 1, from)
+        send(MotionEvent.ACTION_POINTER_DOWN or second, 2, from)
+        for (i in 1..20) { send(MotionEvent.ACTION_MOVE, 2, from + (to - from) * i / 20); Thread.sleep(16) }
+        send(MotionEvent.ACTION_POINTER_UP or second, 2, to)
+        send(MotionEvent.ACTION_UP, 1, to)
     }
 
     private fun demo(end: Double, perReading: Double, age: Long = 2 * MIN): Snapshot {
@@ -139,6 +160,23 @@ class ShotsTest {
             Store.change { it.copy(units = Units.MMOL, mode = mode, poster = Look.POSTER.rangeOnly(), night = Look.NIGHT.rangeOnly()) }
             Store.show(demo(61.0, 0.0))
             ActivityScenario.launch(MainActivity::class.java).use { shot("11-range-${mode.name.lowercase()}") }
+        }
+        // The graph in both styles, on readings that go high and low: tapped, zoomed in, then dragged back
+        val now = System.currentTimeMillis()
+        val swings = demo(126.0, 0.0).let { s -> s.copy(readings = List(288) { Reading(now - 2 * MIN - (287 - it) * 5 * MIN, 130 + 85 * sin(it / 9.0)) }) }
+        for (dots in listOf(true, false)) for (mode in listOf(Mode.POSTER, Mode.NIGHT)) {
+            val n = "12-graph-${mode.name.lowercase()}-${if (dots) "dots" else "line"}"
+            Store.change { it.copy(mode = mode, poster = Look.POSTER.copy(dots = dots, hours = 12), night = Look.NIGHT.copy(dots = dots, hours = 12)) }
+            Store.show(swings)
+            ActivityScenario.launch(MainActivity::class.java).use {
+                val y = if (mode == Mode.POSTER) 1400 else 1200
+                shell("input tap 600 $y")
+                shot("$n-1-tapped")
+                pinch(y.toFloat(), 80f, 320f)
+                shot("$n-2-zoomed")
+                shell("input swipe 400 $y 800 $y 500")
+                shot("$n-3-dragged")
+            }
         }
     }
 }
