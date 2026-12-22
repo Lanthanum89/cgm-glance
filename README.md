@@ -7,7 +7,7 @@ It is a display and a nudge only, not a medical device, and never a basis for tr
 
 | Light | Dark | Statistics | Widget |
 |---|---|---|---|
-| <img src="docs/poster.png" width="200" alt="Light look: 7.0 mmol/L in range on green, with a graph below"> | <img src="docs/night.png" width="200" alt="Dark look: 7.0 mmol/L in pale digits on a dark background, with a graph below"> | <img src="docs/statistics.png" width="200" alt="Pod, Delta and Statistics cards with figures lined up on the right"> | <img src="docs/widgets.png" width="200" alt="The widget in both looks: in range, low, no data and low soon"> |
+| <img src="docs/light.png" width="200" alt="Light look: 7.0 mmol/L in range on green, with a graph below"> | <img src="docs/dark.png" width="200" alt="Dark look: 7.0 mmol/L in pale digits on a dark green tint, with a graph below"> | <img src="docs/statistics.png" width="200" alt="Pod, Delta and Statistics cards with figures lined up on the right"> | <img src="docs/widgets.png" width="200" alt="The widget in both looks, each with a coloured graph: in range, low in amber, no data and low soon"> |
 
 The readings in these pictures are made up.
 
