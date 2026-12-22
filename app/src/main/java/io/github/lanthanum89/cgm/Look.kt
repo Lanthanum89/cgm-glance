@@ -9,7 +9,7 @@ import kotlin.math.pow
 
 enum class CardId(val title: String) {
     GRAPH("Graph"), INSULIN("Insulin and carbs"), RANGE("Time in range"), SENSOR("Sensor"), POD("Pod"),
-    CHANGE("Change"), STATS("Statistics"), DETAILS("Details")
+    CHANGE("Delta"), STATS("Statistics"), DETAILS("Details")
 }
 
 data class CardSlot(val id: CardId, val on: Boolean, val open: Boolean = id != CardId.STATS && id != CardId.DETAILS)

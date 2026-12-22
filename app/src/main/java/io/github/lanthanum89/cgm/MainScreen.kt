@@ -192,7 +192,7 @@ private fun Card(
         CardId.RANGE -> "In range today" to (stats(s.readings, s.band, today)?.let { "${it.inRange}%" } ?: "--")
         CardId.SENSOR -> sensorLife.title to sensorLife.value
         CardId.POD -> podLife.title to podLife.value
-        CardId.CHANGE -> "Change" to (c.trend.delta?.takeIf { !c.stale }?.let(::signedMmol) ?: "--")
+        CardId.CHANGE -> "Delta" to (c.trend.delta?.takeIf { !c.stale }?.let(::signedMmol) ?: "--")
         CardId.STATS -> "Statistics" to (stats(s.readings, s.band, now - DAY)?.let { "average ${mmol(it.meanMgdl)}" } ?: "--")
         CardId.DETAILS -> "Details" to null
     }
