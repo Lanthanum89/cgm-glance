@@ -5,9 +5,9 @@ screen, a home screen widget and an ongoing notification with the reading in the
 
 It is a display and a nudge only, not a medical device, and never a basis for treatment decisions. The CGM's own app and the phone it is paired with stay the real alarm.
 
-| Light | Dark | Statistics | Widget |
-|---|---|---|---|
-| <img src="docs/light.png" width="200" alt="Light look: 7.0 mmol/L in range on green, with a graph below"> | <img src="docs/dark.png" width="200" alt="Dark look: 7.0 mmol/L in pale digits on a dark green tint, with a graph below"> | <img src="docs/statistics.png" width="200" alt="Pod, Delta and Statistics cards with figures lined up on the right"> | <img src="docs/widgets.png" width="200" alt="The widget in both looks, each with a coloured graph: in range, low in amber, no data and low soon"> |
+| Light | Dark | mg/dL | Statistics | Widget |
+|---|---|---|---|---|
+| <img src="docs/light.png" width="160" alt="Light look: 7.0 mmol/L in range on green, with a graph below"> | <img src="docs/dark.png" width="160" alt="Dark look: 7.0 mmol/L in pale digits on a dark green tint, with a graph below"> | <img src="docs/mgdl.png" width="160" alt="The same screen set to mg/dL: 126 in range, with the graph marked at 180 and 70"> | <img src="docs/statistics.png" width="160" alt="Delta and Statistics cards, with the average and each zone shown in mmol/L and mg/dL"> | <img src="docs/widgets.png" width="160" alt="The widget in both looks, each with a coloured graph: in range, low in amber, no data and low soon"> |
 
 The readings in these pictures are made up.
 
