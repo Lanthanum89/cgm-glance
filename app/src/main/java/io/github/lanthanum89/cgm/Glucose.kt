@@ -20,6 +20,7 @@ const val DAY = 24 * HOUR
 
 const val MGDL_PER_MMOL = 18.0182
 const val HYPO_MGDL = 70.0 // 3.9 mmol/L, fixed, separate from the site's own target band
+const val VERY_LOW_MGDL = 54.0 // 3.0 mmol/L
 const val VERY_HIGH_MGDL = 250.0 // 13.9 mmol/L
 const val STALE_MS = 15 * MIN
 const val PREDICT_MIN = 20
@@ -159,7 +160,8 @@ fun current(list: List<Reading>, band: Band, now: Long): Current {
     val soon = lowSoon(list, now)
     val g = last.mgdl
     val (tier, label) = when {
-        g < HYPO_MGDL -> Tier.URGENT to "Low"
+        g < VERY_LOW_MGDL -> Tier.URGENT to "Very low"
+        g < HYPO_MGDL -> Tier.WARN to "Low" // amber, as Nocturne shows it; red is kept for very low
         soon != null -> Tier.URGENT to "Low in $soon min"
         g < band.low -> Tier.WARN to "Below range"
         g >= VERY_HIGH_MGDL -> Tier.URGENT to "Very high"
@@ -183,7 +185,7 @@ fun stats(list: List<Reading>, band: Band, from: Long, to: Long = Long.MAX_VALUE
         x.mgdl >= VERY_HIGH_MGDL -> 0
         x.mgdl > 180 -> 1
         x.mgdl >= HYPO_MGDL -> 2
-        x.mgdl >= 54 -> 3
+        x.mgdl >= VERY_LOW_MGDL -> 3
         else -> 4
     }]++
     return Stats(xs.size, below, 100 - below - above, above, pct(xs.count { it.mgdl < HYPO_MGDL }), mean, sd / mean * 100, zones.map { it * 100.0 / xs.size })

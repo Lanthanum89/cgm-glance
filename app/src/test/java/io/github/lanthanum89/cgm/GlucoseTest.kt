@@ -51,7 +51,15 @@ class GlucoseTest {
 
     @Test fun levels() {
         fun label(g: Double) = current(run(g, g, g, g, g), band, now).label
+        fun tier(g: Double) = current(run(g, g, g, g, g), band, now).tier
+        assertEquals("Very low", label(53.0))
+        assertEquals(Tier.URGENT, tier(53.0))
+        assertEquals("Low", label(54.0))
         assertEquals("Low", label(69.0))
+        assertEquals(Tier.WARN, tier(54.0)) // amber from 3.0 up to 3.9
+        assertEquals(Tier.WARN, tier(69.0))
+        assertEquals(Tier.WARN, tier(181.0))
+        assertEquals(Tier.URGENT, tier(250.0))
         assertEquals("Below range", label(70.0))
         assertEquals("In range", label(80.0))
         assertEquals("In range", label(180.0))

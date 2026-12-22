@@ -13,7 +13,7 @@ The readings in these pictures are made up.
 
 ## What it does
 
-- **Reading at a glance:** value, trend arrow, delta, and how old the reading is. After 15 minutes it says "No data" instead of showing an old value as current.
+- **Reading at a glance:** value, trend arrow, delta, and how old the reading is. After 15 minutes it says "No data" instead of showing an old value as current. Amber means out of range: high, or low down to 3.0. Red is kept for under 3.0, 13.9 and over, and a low that is on its way.
 - **Two looks:** Light by day and Dark from sunset to sunrise, or one of them all the time. Light fills the top of the screen with the state's colour. Dark tints its background with it, so the state still shows at a glance without lighting up the room. Sunset is worked out for the middle of England, so no location permission is needed.
 - **Cards you can fold, hide and drag into order:** graph, last bolus and carbs with insulin and carbs on board, time in range, sensor life, pod life, delta, and statistics (average, variation and time in each zone, with GMI and estimated HbA1c on the 7 days view).
 - **Make it your own:** one of seven fonts, reading size, graph length and style, and every colour. A look can be copied and pasted as text.
