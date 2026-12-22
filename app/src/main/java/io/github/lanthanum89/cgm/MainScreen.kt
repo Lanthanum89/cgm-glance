@@ -436,6 +436,6 @@ private fun RangeRow(look: Look, name: String, st: Stats?, hours: String? = null
         if (hours != null) Small(look, hours)
     }
     Figure(look,st?.let { "${it.inRange}%" }, Modifier.weight(1f).alignByBaseline())
-    // Red, as lows are on the graph, when it misses the target given under the table.
+    // Red when it misses the target given under the table.
     Figure(look,st?.let { "${it.hypo}%" }, Modifier.weight(1f).alignByBaseline(), if ((st?.hypo ?: 0) >= HYPO_TARGET_PCT) Swatch.G_LOW else Swatch.TEXT)
 }

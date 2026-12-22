@@ -122,7 +122,7 @@ fun drawGraph(
     if (look.dots) {
         val r = dp * when { view.ms > 12 * HOUR -> 1.2f; view.ms > 3 * HOUR -> 1.9f; else -> 2.8f }
         for (e in xs) {
-            dot.color = ink ?: look.color(if (e.mgdl < band.low) Swatch.G_LOW else if (e.mgdl > band.high) Swatch.G_HIGH else Swatch.G_OK)
+            dot.color = ink ?: look.graph(e.mgdl, band)
             c.drawCircle(x(e.t), y(e.mgdl), r, dot)
         }
     } else {
@@ -134,12 +134,13 @@ fun drawGraph(
         }
         val p = stroke(ink ?: look.color(Swatch.G_OK), 2.2f * dp)
         if (ink == null) {
-            // The same colours as the dots, changing exactly where the line crosses the edge of the band.
-            val (over, ok, under) = listOf(Swatch.G_HIGH, Swatch.G_OK, Swatch.G_LOW).map(look::color)
+            // The same colours as the dots, changing exactly where the line crosses the edge of the band or 3.0.
+            val (out, ok, under) = listOf(Swatch.G_HIGH, Swatch.G_OK, Swatch.G_LOW).map(look::color)
             val top = y(band.high) / h
             val base = y(band.low) / h
+            val very = y(VERY_LOW_MGDL) / h
             p.shader = LinearGradient(
-                0f, 0f, 0f, h, intArrayOf(over, over, ok, ok, under, under), floatArrayOf(0f, top, top, base, base, 1f), Shader.TileMode.CLAMP,
+                0f, 0f, 0f, h, intArrayOf(out, out, ok, ok, out, out, under, under), floatArrayOf(0f, top, top, base, base, very, very, 1f), Shader.TileMode.CLAMP,
             )
         }
         c.withClip(left, 0f, right, h) { drawPath(path, p) }
@@ -148,7 +149,7 @@ fun drawGraph(
         c.drawLine(x(it.t), 0f, x(it.t), bottom, stroke(look.color(Swatch.MUTED), dp))
         dot.color = main
         c.drawCircle(x(it.t), y(it.mgdl), 6.5f * dp, dot)
-        dot.color = look.color(if (it.mgdl < band.low) Swatch.G_LOW else if (it.mgdl > band.high) Swatch.G_HIGH else Swatch.G_OK)
+        dot.color = look.graph(it.mgdl, band)
         c.drawCircle(x(it.t), y(it.mgdl), 4.5f * dp, dot)
     }
     if (view.to == null) xs.lastOrNull()?.takeIf { it != picked }?.let { dot.color = main; c.drawCircle(x(it.t), y(it.mgdl), 4.5f * dp, dot) }

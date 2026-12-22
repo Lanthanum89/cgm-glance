@@ -31,7 +31,7 @@ enum class Mode(val title: String) {
 enum class Swatch(val key: String, val title: String) {
     BG("bg", "Background"), TEXT("text", "Text"), MUTED("muted", "Quiet text"), TRACK("track", "Lines"),
     OK("ok", "In range"), WARN("warn", "Out of range"), LOW("low", "Very low and very high"),
-    G_OK("gok", "Graph, in range"), G_HIGH("ghigh", "Graph, above range"), G_LOW("glow", "Graph, below range"), G_BAND("gband", "Graph, target band"),
+    G_OK("gok", "Graph, in range"), G_HIGH("ghigh", "Graph, high or low"), G_LOW("glow", "Graph, very low"), G_BAND("gband", "Graph, target band"),
 }
 
 /** Everything about a look that can be changed. The JSON matches what the mockup page copies. */
@@ -46,6 +46,15 @@ data class Look(
 ) {
     fun color(s: Swatch) = colors.getValue(s)
     fun tier(t: Tier) = color(when (t) { Tier.OK -> Swatch.OK; Tier.WARN -> Swatch.WARN; Tier.URGENT -> Swatch.LOW })
+
+    /** A reading's colour on the graph. Lows match the big number: amber down to 3.0, and red only under it. */
+    fun graph(mgdl: Double, band: Band) = color(
+        when {
+            mgdl < VERY_LOW_MGDL -> Swatch.G_LOW
+            mgdl < band.low || mgdl > band.high -> Swatch.G_HIGH
+            else -> Swatch.G_OK
+        }
+    )
 
     /**
      * The colour behind the reading. Light fills it with the state's colour. Dark only tints its background with it,
