@@ -32,10 +32,10 @@ class LookTest {
         assertEquals(listOf("c", "a", "b", "d"), l.moved(2, -1))
     }
 
-    @Test fun graphLowsAreAmberUntilVeryLow() {
+    @Test fun graphIsAmberOutOfRangeAndRedAtTheExtremes() {
         val l = Look.POSTER
         val band = Band(80.0, 180.0)
-        for ((g, sw) in listOf(53.0 to Swatch.G_LOW, 54.0 to Swatch.G_HIGH, 79.0 to Swatch.G_HIGH, 80.0 to Swatch.G_OK, 180.0 to Swatch.G_OK, 181.0 to Swatch.G_HIGH)) {
+        for ((g, sw) in listOf(53.0 to Swatch.G_LOW, 54.0 to Swatch.G_HIGH, 79.0 to Swatch.G_HIGH, 80.0 to Swatch.G_OK, 180.0 to Swatch.G_OK, 181.0 to Swatch.G_HIGH, 249.0 to Swatch.G_HIGH, 250.0 to Swatch.G_LOW)) {
             assertEquals("$g", l.color(sw), l.graph(g, band))
         }
     }
