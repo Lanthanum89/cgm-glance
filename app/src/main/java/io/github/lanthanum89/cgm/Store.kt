@@ -25,6 +25,7 @@ import kotlin.math.min
 class App : Application() {
     override fun onCreate() {
         super.onCreate()
+        Faces.load(this)
         Store.load(this)
         Alerts.channels(this)
     }

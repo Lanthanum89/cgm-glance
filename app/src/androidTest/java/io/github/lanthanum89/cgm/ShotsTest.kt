@@ -42,6 +42,7 @@ class ShotsTest {
     @Test fun shots() {
         // Points at nothing (.invalid never resolves), so the made-up readings stay and the error shows.
         Store.change { it.copy(link = null) }
+        shell("dumpsys deviceidle whitelist +${context.packageName}") // hides the battery message in the first pictures
         ActivityScenario.launch(MainActivity::class.java).use { a ->
             shot("01-first-run")
             Store.change { it.copy(link = "https://example.invalid", mode = Mode.POSTER) }
@@ -80,6 +81,7 @@ class ShotsTest {
             }
             shot("05-widgets")
         }
+        shell("dumpsys deviceidle whitelist -${context.packageName}")
         // Every card open, in another font, then the settings screen
         for (mode in listOf(Mode.POSTER, Mode.NIGHT)) {
             fun Look.all(f: Font) = copy(font = f, cards = cards.map { it.copy(open = true) })

@@ -1,6 +1,5 @@
 package io.github.lanthanum89.cgm
 
-import android.graphics.Typeface
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -56,8 +55,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Calendar
 
-private val regular = Font.entries.associateWith { FontFamily(Typeface.create(it.family, Typeface.NORMAL)) }
-private val bold = Font.entries.associateWith { FontFamily(Typeface.create(it.family, Typeface.BOLD)) }
+private val regular = Font.entries.associateWith { FontFamily(Faces.of(it)) }
+private val bold = Font.entries.associateWith { FontFamily(Faces.of(it, true)) }
 
 fun Look.font(heavy: Boolean = false) = (if (heavy) bold else regular).getValue(font)
 fun Look.c(s: Swatch) = Color(color(s))

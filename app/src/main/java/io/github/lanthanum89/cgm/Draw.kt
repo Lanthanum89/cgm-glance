@@ -1,16 +1,37 @@
 package io.github.lanthanum89.cgm
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.Typeface
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.withRotation
+import kotlin.math.ceil
 import kotlin.math.max
 
 // Drawing shared by the app screen, the widget and the status bar icon.
+
+/** Every font, regular and bold. Loaded once when the app starts. */
+object Faces {
+    private val files = mapOf(
+        Font.CONDENSED to (R.font.condensed to R.font.condensed_bold), Font.LIGHT to (R.font.light to R.font.light_bold),
+        Font.SERIF to (R.font.serif to R.font.serif_bold), Font.MONO to (R.font.mono to R.font.mono_bold),
+    )
+    private var all: Map<Font, Pair<Typeface, Typeface>> = emptyMap()
+
+    fun load(context: Context) {
+        all = Font.entries.associateWith { f ->
+            files[f]?.let { (regular, bold) -> context.resources.getFont(regular) to context.resources.getFont(bold) }
+                ?: (Typeface.create(f.family, Typeface.NORMAL) to Typeface.create(f.family, Typeface.BOLD))
+        }
+    }
+
+    fun of(font: Font, heavy: Boolean = false): Typeface = all.getValue(font).let { if (heavy) it.second else it.first }
+}
 
 private fun stroke(color: Int, width: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
     this.color = color
@@ -70,7 +91,7 @@ fun drawGraph(c: Canvas, w: Float, h: Float, dp: Float, look: Look, list: List<R
         val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = look.color(Swatch.MUTED)
             textSize = 11 * dp
-            typeface = Typeface.create(look.font.family, Typeface.NORMAL)
+            typeface = Faces.of(look.font)
         }
         c.drawText(mmol(band.high), 0f, y(band.high) + 4 * dp, text)
         c.drawText(mmol(HYPO_MGDL), 0f, y(HYPO_MGDL) + 4 * dp, text)
@@ -98,13 +119,20 @@ fun drawGraph(c: Canvas, w: Float, h: Float, dp: Float, look: Look, list: List<R
     xs.lastOrNull()?.let { dot.color = main; c.drawCircle(x(it.t), y(it.mgdl), 4.5f * dp, dot) }
 }
 
-private val CONDENSED: Typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
-
 fun bitmap(w: Int, h: Int, draw: (Canvas) -> Unit): Bitmap = createBitmap(w, h).also { draw(Canvas(it)) }
+
+/** Words as a picture, because the widget runs in the launcher, which can't be handed a font file. */
+fun textBitmap(context: Context, text: String, px: Float, face: Typeface, color: Int): Bitmap {
+    val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color; typeface = face; textSize = px }
+    val box = Rect().also { p.getTextBounds("Ig0", 0, 3, it) } // the same height whatever the text says
+    val pad = ceil(px * 0.08f).toInt()
+    return bitmap(ceil(p.measureText(text)).toInt().coerceAtLeast(1), box.height() + 2 * pad) { it.drawText(text, 0f, (pad - box.top).toFloat(), p) }
+        .apply { density = context.resources.displayMetrics.densityDpi }
+}
 
 /** The reading itself, as a status bar icon. Android only uses its shape, not its colour. */
 fun valueIcon(value: String): Bitmap = bitmap(96, 96) { c ->
-    val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = -1; typeface = CONDENSED; textAlign = Paint.Align.CENTER; textSize = 80f }
+    val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = -1; typeface = Faces.of(Font.CONDENSED, true); textAlign = Paint.Align.CENTER; textSize = 80f }
     val w = p.measureText(value)
     if (w > 94) p.textSize = 80f * 94 / w
     c.drawText(value, 48f, 48 - (p.ascent() + p.descent()) / 2, p)

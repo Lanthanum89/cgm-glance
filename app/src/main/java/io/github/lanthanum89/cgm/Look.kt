@@ -14,7 +14,7 @@ enum class CardId(val title: String) {
 
 data class CardSlot(val id: CardId, val on: Boolean, val open: Boolean = id != CardId.STATS && id != CardId.DETAILS)
 
-/** Fonts every Android phone has, so the widget can use them too. PHONE follows the font set in the phone's own settings. */
+/** Drawn with the files in res/font where Faces has one, because some phones swap their own font in for the standard names. */
 enum class Font(val title: String, val family: String) {
     CONDENSED("Condensed", "sans-serif-condensed"), PHONE("Phone's own", "sans-serif"), LIGHT("Light", "sans-serif-light"),
     SERIF("Serif", "serif"), MONO("Mono", "monospace"), TYPEWRITER("Typewriter", "serif-monospace"), HANDWRITTEN("Handwritten", "casual"),
