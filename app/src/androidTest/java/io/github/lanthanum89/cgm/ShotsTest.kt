@@ -2,9 +2,11 @@ package io.github.lanthanum89.cgm
 
 import android.app.NotificationManager
 import android.graphics.Bitmap
+import android.graphics.Rect
 import android.os.SystemClock
 import android.view.InputDevice
 import android.view.MotionEvent
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -41,6 +43,29 @@ class ShotsTest {
             (0..2).all { ink(y + it * gap) } && !ink(y - gap / 2) && (0..2).all { !ink(y + (it + 0.5f) * gap) } && !ink(y + 3 * gap)
         }
         return checkNotNull(top) { "no drag handle on screen" } + gap.toInt()
+    }
+
+    /** Something on screen, by the start of what a screen reader would say for it. */
+    private fun find(what: (String) -> Boolean): AccessibilityNodeInfo? {
+        fun look(n: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+            if (n == null) return null
+            if (listOfNotNull(n.contentDescription, n.text).any { what(it.toString()) }) return n
+            return (0 until n.childCount).firstNotNullOfOrNull { look(n.getChild(it)) }
+        }
+        return look(inst.uiAutomation.rootInActiveWindow)
+    }
+
+    private fun graph() = checkNotNull(find { it.startsWith("Graph of") || it.startsWith("Graph from") }) { "no graph on screen" }
+
+    /** Opens the app on these readings, without the notices that opening it brings up. */
+    private fun clean(s: Snapshot, then: () -> Unit) {
+        Store.show(s)
+        ActivityScenario.launch(MainActivity::class.java).use {
+            Thread.sleep(7000) // long enough for the failed fetch to come back and any nudge to slide away
+            Store.show(s)
+            Thread.sleep(1000)
+            then()
+        }
     }
 
     /** Two fingers side by side, from this far either side of the middle to that far. */
@@ -154,12 +179,13 @@ class ShotsTest {
             shot("10-mgdl-1")
             for (k in 2..5) { shell("input swipe 500 1900 500 500 600"); shot("10-mgdl-$k") }
         }
+        shell("dumpsys deviceidle whitelist +${context.packageName}")
+        Store.change { it.copy(units = Units.MMOL, recheckAt = null, nudges = false) }
         // Time in range on its own, with enough of today under 3.9 to miss the target
         fun Look.rangeOnly() = copy(cards = cards.map { c -> c.copy(on = c.id == CardId.RANGE, open = true) })
         for (mode in listOf(Mode.POSTER, Mode.NIGHT)) {
-            Store.change { it.copy(units = Units.MMOL, mode = mode, poster = Look.POSTER.rangeOnly(), night = Look.NIGHT.rangeOnly()) }
-            Store.show(demo(61.0, 0.0))
-            ActivityScenario.launch(MainActivity::class.java).use { shot("11-range-${mode.name.lowercase()}") }
+            Store.change { it.copy(mode = mode, poster = Look.POSTER.rangeOnly(), night = Look.NIGHT.rangeOnly()) }
+            clean(demo(61.0, 0.0)) { shot("11-range-${mode.name.lowercase()}") }
         }
         // The graph in both styles, on readings that go high and low: tapped, zoomed in, then dragged back
         val now = System.currentTimeMillis()
@@ -167,16 +193,20 @@ class ShotsTest {
         for (dots in listOf(true, false)) for (mode in listOf(Mode.POSTER, Mode.NIGHT)) {
             val n = "12-graph-${mode.name.lowercase()}-${if (dots) "dots" else "line"}"
             Store.change { it.copy(mode = mode, poster = Look.POSTER.copy(dots = dots, hours = 12), night = Look.NIGHT.copy(dots = dots, hours = 12)) }
-            Store.show(swings)
-            ActivityScenario.launch(MainActivity::class.java).use {
-                val y = if (mode == Mode.POSTER) 1400 else 1200
+            clean(swings) {
+                val y = Rect().also { graph().getBoundsInScreen(it) }.centerY()
                 shell("input tap 600 $y")
                 shot("$n-1-tapped")
+                assertTrue("tap picked nothing", find { "mmol/L at" in it } != null)
                 pinch(y.toFloat(), 80f, 320f)
                 shot("$n-2-zoomed")
+                val zoomed = graph().contentDescription.toString()
+                assertTrue("pinch did nothing: $zoomed", zoomed.startsWith("Graph from"))
                 shell("input swipe 400 $y 800 $y 500")
                 shot("$n-3-dragged")
+                assertTrue("drag did nothing", graph().contentDescription.toString() != zoomed)
             }
         }
+        shell("dumpsys deviceidle whitelist -${context.packageName}")
     }
 }
