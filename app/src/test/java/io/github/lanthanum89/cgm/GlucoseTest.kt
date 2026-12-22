@@ -42,6 +42,7 @@ class GlucoseTest {
         val falling = run(120.0, 112.0, 104.0, 96.0, 88.0) // 1.6 a minute, 18 above the line
         assertEquals(11, lowSoon(falling, now))
         assertEquals("Low in 11 min", current(falling, band, now).label)
+        assertEquals(Tier.WARN, current(falling, band, now).tier) // amber, like a low itself
         assertEquals(6, lowSoon(falling, now + 5 * MIN)) // time since the reading counts
         assertNull(lowSoon(run(200.0, 192.0, 184.0, 176.0, 168.0), now)) // too far off
         assertNull(lowSoon(run(80.0, 82.0, 84.0), now))

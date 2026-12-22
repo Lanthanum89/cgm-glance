@@ -30,7 +30,7 @@ enum class Mode(val title: String) {
 
 enum class Swatch(val key: String, val title: String) {
     BG("bg", "Background"), TEXT("text", "Text"), MUTED("muted", "Quiet text"), TRACK("track", "Lines"),
-    OK("ok", "In range"), WARN("warn", "Out of range"), LOW("low", "Very low, low soon and very high"),
+    OK("ok", "In range"), WARN("warn", "Out of range"), LOW("low", "Very low and very high"),
     G_OK("gok", "Graph, in range"), G_HIGH("ghigh", "Graph, above range"), G_LOW("glow", "Graph, below range"), G_BAND("gband", "Graph, target band"),
 }
 

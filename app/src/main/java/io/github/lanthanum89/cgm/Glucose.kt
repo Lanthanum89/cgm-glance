@@ -162,7 +162,7 @@ fun current(list: List<Reading>, band: Band, now: Long): Current {
     val (tier, label) = when {
         g < VERY_LOW_MGDL -> Tier.URGENT to "Very low"
         g < HYPO_MGDL -> Tier.WARN to "Low" // amber, as Nocturne shows it; red is kept for very low
-        soon != null -> Tier.URGENT to "Low in $soon min"
+        soon != null -> Tier.WARN to "Low in $soon min"
         g < band.low -> Tier.WARN to "Below range"
         g >= VERY_HIGH_MGDL -> Tier.URGENT to "Very high"
         g > band.high -> Tier.WARN to "High"
