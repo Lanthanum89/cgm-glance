@@ -29,7 +29,7 @@ fun parseEntries(body: String): List<Reading> {
         val e = a.optJSONObject(i) ?: return@mapNotNull null
         val t = (e.opt("date") as? Number)?.toLong() ?: return@mapNotNull null
         val g = (e.opt("sgv") as? Number)?.toDouble() ?: return@mapNotNull null
-        if (e.optString("type") == "sgv" && g > 0 && g.isFinite() && t > 0) Reading(t, g) else null
+        if (e.optString("type") == "sgv" && g >= MIN_SGV_MGDL && g.isFinite() && t > 0) Reading(t, g) else null
     }.sortedBy { it.t }
 }
 

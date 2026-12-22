@@ -17,7 +17,7 @@ The readings in these pictures are made up.
 - **Two looks:** Poster by day and Night clock from sunset to sunrise, or one of them all the time. Sunset is worked out for the middle of England, so no location permission is needed.
 - **Cards you can fold, hide and drag into order:** graph, insulin and carbs on board, time in range, sensor life, pod life, delta, and statistics (average, GMI, estimated HbA1c, variation and time in each zone).
 - **Make it your own:** one of seven fonts, reading size, graph length and style, and every colour. A look can be copied and pasted as text.
-- **Nudges:** low, low soon, dropping fast, very high, and pod changes. They can be turned off.
+- **Nudges:** low, low soon, dropping fast, very high, no readings for 30 minutes, and pod changes. They can be turned off.
 - **Recheck timer:** a reminder 15 minutes after treating.
 
 ## Install
