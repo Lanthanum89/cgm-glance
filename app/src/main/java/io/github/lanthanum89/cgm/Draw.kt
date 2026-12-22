@@ -134,13 +134,15 @@ fun drawGraph(
         }
         val p = stroke(ink ?: look.color(Swatch.G_OK), 2.2f * dp)
         if (ink == null) {
-            // The same colours as the dots, changing exactly where the line crosses the edge of the band or 3.0.
-            val (out, ok, under) = listOf(Swatch.G_HIGH, Swatch.G_OK, Swatch.G_LOW).map(look::color)
+            // The same colours as the dots, changing exactly where the line crosses the edge of the band, 3.0 or 13.9.
+            val (out, ok, red) = listOf(Swatch.G_HIGH, Swatch.G_OK, Swatch.G_LOW).map(look::color)
+            val veryHigh = (y(VERY_HIGH_MGDL) / h).coerceAtLeast(0f) // off the top unless something is that high
             val top = y(band.high) / h
             val base = y(band.low) / h
-            val very = y(VERY_LOW_MGDL) / h
+            val veryLow = y(VERY_LOW_MGDL) / h
             p.shader = LinearGradient(
-                0f, 0f, 0f, h, intArrayOf(out, out, ok, ok, out, out, under, under), floatArrayOf(0f, top, top, base, base, very, very, 1f), Shader.TileMode.CLAMP,
+                0f, 0f, 0f, h, intArrayOf(red, red, out, out, ok, ok, out, out, red, red),
+                floatArrayOf(0f, veryHigh, veryHigh, top, top, base, base, veryLow, veryLow, 1f), Shader.TileMode.CLAMP,
             )
         }
         c.withClip(left, 0f, right, h) { drawPath(path, p) }

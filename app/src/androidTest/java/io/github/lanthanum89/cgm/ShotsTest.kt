@@ -198,9 +198,9 @@ class ShotsTest {
             Store.change { it.copy(mode = mode, poster = Look.POSTER.rangeOnly(), night = Look.NIGHT.rangeOnly()) }
             clean(demo(61.0, 0.0)) { shot("11-range-${mode.name.lowercase()}") }
         }
-        // The graph in both styles, on readings that go high and low: tapped, zoomed in, then dragged back
+        // The graph in both styles, on readings that go very high and very low: tapped, zoomed in, then dragged back
         val now = System.currentTimeMillis()
-        val swings = demo(126.0, 0.0).let { s -> s.copy(readings = List(288) { Reading(now - 2 * MIN - (287 - it) * 5 * MIN, 130 + 85 * sin(it / 9.0)) }) }
+        val swings = demo(126.0, 0.0).let { s -> s.copy(readings = List(288) { Reading(now - 2 * MIN - (287 - it) * 5 * MIN, 160 + 118 * sin(it / 9.0)) }) }
         for (dots in listOf(true, false)) for (mode in listOf(Mode.POSTER, Mode.NIGHT)) {
             val n = "12-graph-${mode.name.lowercase()}-${if (dots) "dots" else "line"}"
             Store.change { it.copy(mode = mode, poster = Look.POSTER.copy(dots = dots, hours = 12), night = Look.NIGHT.copy(dots = dots, hours = 12)) }
