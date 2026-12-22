@@ -5,9 +5,13 @@ screen, a home screen widget and an ongoing notification with the reading in the
 
 It is a display and a nudge only, not a medical device, and never a basis for treatment decisions. The CGM's own app and the phone it is paired with stay the real alarm.
 
-| Light | Dark | mg/dL | Statistics | Widget |
-|---|---|---|---|---|
-| <img src="docs/light.png" width="160" alt="Light look: 7.0 mmol/L in range on green, with a graph below"> | <img src="docs/dark.png" width="160" alt="Dark look: 7.0 mmol/L in pale digits on a dark green tint, with a graph below"> | <img src="docs/mgdl.png" width="160" alt="The same screen set to mg/dL: 126 in range, with the graph marked at 180 and 70"> | <img src="docs/statistics.png" width="160" alt="Delta and Statistics cards, with the average and each zone shown in mmol/L and mg/dL"> | <img src="docs/widgets.png" width="160" alt="The widget in both looks, each with a coloured graph: in range, low in amber, no data and low soon"> |
+| Light | Dark | Graph | Time in range |
+|---|---|---|---|
+| <img src="docs/light.png" width="160" alt="Light look: 7.0 mmol/L in range on green, with a graph below"> | <img src="docs/dark.png" width="160" alt="Dark look: 7.0 mmol/L in pale digits on a dark green tint, with a graph below"> | <img src="docs/graph.png" width="160" alt="The graph zoomed in to three hours, with one reading marked and its value and time written underneath"> | <img src="docs/range.png" width="160" alt="Time in range card: a bar, then today, last night and the last 7 days, with the figures that miss the target in red"> |
+
+| mg/dL | Statistics | Widget |
+|---|---|---|
+| <img src="docs/mgdl.png" width="160" alt="The same screen set to mg/dL: 126 in range, with the graph marked at 180 and 70"> | <img src="docs/statistics.png" width="160" alt="Delta and Statistics cards, with the average and each zone shown in mmol/L and mg/dL"> | <img src="docs/widgets.png" width="160" alt="The widget in both looks, each with a coloured graph: in range, low in amber, no data and low soon"> |
 
 The readings in these pictures are made up.
 
@@ -15,6 +19,8 @@ The readings in these pictures are made up.
 
 - **Reading at a glance:** value, trend arrow, delta, and how old the reading is. After 15 minutes it says "No data" instead of showing an old value as current. Amber means out of range or heading there: high, low down to 3.0, or a low on its way. Red is kept for under 3.0 and for 13.9 and over.
 - **Two looks:** Light by day and Dark from sunset to sunrise, or one of them all the time. Light fills the top of the screen with the state's colour. Dark tints its background with it, so the state still shows at a glance without lighting up the room. Sunset is worked out for the middle of England, so no location permission is needed.
+- **A graph you can explore:** pinch to zoom between an hour and a day, drag sideways to go back through the last 7 days, and tap to see one reading and its time. Dots or a line, both teal in range, amber above it and red below.
+- **Time in range:** today, last night (22:00 to 07:00) and the last 7 days, each with the share of readings under 3.9. That share turns red at 4% or more, because the usual target is less than 4%.
 - **Cards you can fold, hide and drag into order:** graph, last bolus and carbs with insulin and carbs on board, time in range, sensor life, pod life, delta, and statistics (average, variation and time in each zone, with GMI and estimated HbA1c on the 7 days view).
 - **Make it your own:** one of seven fonts, reading size, graph length and style, and every colour. A look can be copied and pasted as text.
 - **Nudges:** low, low soon, dropping fast, very high, no readings for 30 minutes, and pod changes. They can be turned off.

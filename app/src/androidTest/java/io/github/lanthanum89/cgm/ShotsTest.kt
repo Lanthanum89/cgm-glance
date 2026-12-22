@@ -2,6 +2,11 @@ package io.github.lanthanum89.cgm
 
 import android.app.NotificationManager
 import android.graphics.Bitmap
+import android.graphics.Rect
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -25,6 +30,7 @@ class ShotsTest {
     private fun shot(name: String) {
         Thread.sleep(1500)
         inst.waitForIdleSync()
+        clearHang()
         File(dir, "$name.png").outputStream().use { inst.uiAutomation.takeScreenshot().compress(Bitmap.CompressFormat.PNG, 90, it) }
     }
 
@@ -38,6 +44,57 @@ class ShotsTest {
             (0..2).all { ink(y + it * gap) } && !ink(y - gap / 2) && (0..2).all { !ink(y + (it + 0.5f) * gap) } && !ink(y + 3 * gap)
         }
         return checkNotNull(top) { "no drag handle on screen" } + gap.toInt()
+    }
+
+    /** Something on screen, by the start of what a screen reader would say for it. */
+    private fun find(what: (String) -> Boolean): AccessibilityNodeInfo? {
+        fun look(n: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+            if (n == null) return null
+            if (listOfNotNull(n.contentDescription, n.text).any { what(it.toString()) }) return n
+            return (0 until n.childCount).firstNotNullOfOrNull { look(n.getChild(it)) }
+        }
+        return look(inst.uiAutomation.rootInActiveWindow)
+    }
+
+    /** The emulator's own launcher can hang, and the message about it covers the app and blocks every touch. */
+    private fun clearHang() {
+        val message = find { it.endsWith("isn't responding") } ?: return
+        check("${message.text}".contains("Launcher")) { "${message.text}" }
+        val at = Rect().also { checkNotNull(find { it == "Close app" }).getBoundsInScreen(it) }
+        shell("input tap ${at.centerX()} ${at.centerY()}")
+        Thread.sleep(1500)
+    }
+
+    private fun graph() = checkNotNull(find { it.startsWith("Graph of") || it.startsWith("Graph from") }) { "no graph on screen" }
+
+    /** Opens the app on these readings, without the notices that opening it brings up. */
+    private fun clean(s: Snapshot, then: () -> Unit) {
+        Store.show(s)
+        ActivityScenario.launch(MainActivity::class.java).use {
+            Thread.sleep(7000) // long enough for the failed fetch to come back and any nudge to slide away
+            Store.show(s)
+            Thread.sleep(1000)
+            clearHang()
+            then()
+        }
+    }
+
+    /** Two fingers side by side, from this far either side of the middle to that far. */
+    private fun pinch(y: Float, from: Float, to: Float) {
+        val began = SystemClock.uptimeMillis()
+        val ids = Array(2) { MotionEvent.PointerProperties().apply { id = it; toolType = MotionEvent.TOOL_TYPE_FINGER } }
+        fun send(action: Int, fingers: Int, apart: Float) {
+            val at = Array(2) { i -> MotionEvent.PointerCoords().apply { x = 560 + if (i == 0) -apart else apart; this.y = y; pressure = 1f; size = 1f } }
+            val e = MotionEvent.obtain(began, SystemClock.uptimeMillis(), action, fingers, ids, at, 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0)
+            check(inst.uiAutomation.injectInputEvent(e, true)) { "touch refused" }
+            e.recycle()
+        }
+        val second = 1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT
+        send(MotionEvent.ACTION_DOWN, 1, from)
+        send(MotionEvent.ACTION_POINTER_DOWN or second, 2, from)
+        for (i in 1..20) { send(MotionEvent.ACTION_MOVE, 2, from + (to - from) * i / 20); Thread.sleep(16) }
+        send(MotionEvent.ACTION_POINTER_UP or second, 2, to)
+        send(MotionEvent.ACTION_UP, 1, to)
     }
 
     private fun demo(end: Double, perReading: Double, age: Long = 2 * MIN): Snapshot {
@@ -133,6 +190,34 @@ class ShotsTest {
             shot("10-mgdl-1")
             for (k in 2..5) { shell("input swipe 500 1900 500 500 600"); shot("10-mgdl-$k") }
         }
-        Store.change { it.copy(units = Units.MMOL) }
+        shell("dumpsys deviceidle whitelist +${context.packageName}")
+        Store.change { it.copy(units = Units.MMOL, recheckAt = null, nudges = false) }
+        // Time in range on its own, with enough of today under 3.9 to miss the target
+        fun Look.rangeOnly() = copy(cards = cards.map { c -> c.copy(on = c.id == CardId.RANGE, open = true) })
+        for (mode in listOf(Mode.POSTER, Mode.NIGHT)) {
+            Store.change { it.copy(mode = mode, poster = Look.POSTER.rangeOnly(), night = Look.NIGHT.rangeOnly()) }
+            clean(demo(61.0, 0.0)) { shot("11-range-${mode.name.lowercase()}") }
+        }
+        // The graph in both styles, on readings that go high and low: tapped, zoomed in, then dragged back
+        val now = System.currentTimeMillis()
+        val swings = demo(126.0, 0.0).let { s -> s.copy(readings = List(288) { Reading(now - 2 * MIN - (287 - it) * 5 * MIN, 130 + 85 * sin(it / 9.0)) }) }
+        for (dots in listOf(true, false)) for (mode in listOf(Mode.POSTER, Mode.NIGHT)) {
+            val n = "12-graph-${mode.name.lowercase()}-${if (dots) "dots" else "line"}"
+            Store.change { it.copy(mode = mode, poster = Look.POSTER.copy(dots = dots, hours = 12), night = Look.NIGHT.copy(dots = dots, hours = 12)) }
+            clean(swings) {
+                val y = Rect().also { graph().getBoundsInScreen(it) }.centerY()
+                shell("input tap 600 $y")
+                shot("$n-1-tapped")
+                assertTrue("tap picked nothing", find { "mmol/L at" in it } != null)
+                pinch(y.toFloat(), 80f, 320f)
+                shot("$n-2-zoomed")
+                val zoomed = graph().contentDescription.toString()
+                assertTrue("pinch did nothing: $zoomed", zoomed.startsWith("Graph from"))
+                shell("input swipe 400 $y 800 $y 500")
+                shot("$n-3-dragged")
+                assertTrue("drag did nothing", graph().contentDescription.toString() != zoomed)
+            }
+        }
+        shell("dumpsys deviceidle whitelist -${context.packageName}")
     }
 }

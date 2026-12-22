@@ -32,6 +32,10 @@ const val NO_DATA_MS = 30 * MIN // longer than stale, so a short signal drop doe
 const val RECHECK_MS = 15 * MIN
 const val RECHECK_DROP_MS = HOUR // a due recheck nobody cleared drops itself after this
 
+const val GRAPH_MIN_MS = HOUR
+const val GRAPH_MAX_MS = DAY
+const val GRAPH_BACK_MS = 7 * DAY // how far back readings are kept
+
 const val SENSOR_MS = 10 * DAY // Dexcom G7
 const val SENSOR_GRACE_MS = 12 * HOUR
 const val SENSOR_WARN_MS = 24 * HOUR
@@ -41,6 +45,29 @@ const val POD_WARN_MS = 12 * HOUR
 
 data class Reading(val t: Long, val mgdl: Double)
 data class Band(val low: Double, val high: Double)
+
+/** The stretch of time a graph shows. to is null while it follows now, and a time once it has been dragged back. */
+data class GraphView(val ms: Long, val to: Long? = null) {
+    fun end(now: Long) = to ?: now
+    fun start(now: Long) = end(now) - ms
+
+    /** Dragged by this much time: negative goes back. It stops at the oldest readings kept, and at now. */
+    fun moved(by: Long, now: Long): GraphView {
+        val end = (end(now) + by).coerceAtLeast(now - GRAPH_BACK_MS + ms)
+        return copy(to = end.takeIf { it < now })
+    }
+
+    /** Zoomed in (over 1) or out (under 1), keeping still the time that is this far across, from 0 at the left to 1. */
+    fun zoomed(by: Float, across: Float, now: Long): GraphView {
+        val wide = (ms / by.toDouble()).toLong().coerceIn(GRAPH_MIN_MS, GRAPH_MAX_MS)
+        val still = start(now) + (ms * across.toDouble()).toLong()
+        return GraphView(wide, still + (wide * (1 - across.toDouble())).toLong()).moved(0, now)
+    }
+
+    /** The reading nearest to a time, out of those on show. */
+    fun nearest(list: List<Reading>, t: Long, now: Long): Reading? =
+        list.filter { it.t in start(now)..end(now) }.minByOrNull { abs(it.t - t) }
+}
 
 val FALLBACK_BAND = Band(70.0, 180.0)
 
@@ -75,7 +102,7 @@ data class Stats(
     val hba1cMmol: Int get() = ((hba1c - 2.15) * 10.929).roundToInt()
 }
 
-const val HYPO_WARN_PCT = 4 // the consensus target is under 4% of readings below 3.9
+const val HYPO_TARGET_PCT = 4 // the consensus target is under 4% of readings below 3.9
 const val CV_TARGET = 36.0
 const val ESTIMATE_DAYS = 7
 
