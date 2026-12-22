@@ -75,7 +75,7 @@ data class Stats(
     val hba1cMmol: Int get() = ((hba1c - 2.15) * 10.929).roundToInt()
 }
 
-const val HYPO_WARN_PCT = 4 // the consensus target is under 4% of readings below 3.9
+const val HYPO_TARGET_PCT = 4 // the consensus target is under 4% of readings below 3.9
 const val CV_TARGET = 36.0
 const val ESTIMATE_DAYS = 7
 

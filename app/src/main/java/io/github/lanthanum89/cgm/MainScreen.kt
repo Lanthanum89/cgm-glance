@@ -283,10 +283,9 @@ private fun RangeCard(look: Look, s: Snapshot, now: Long, midnight: Long) {
         }
     }
     RangeRow(look, "Today", day)
-    RangeRow(look, "Last night", stats(s.readings, s.band, atHour(midnight, 22, -1), atHour(midnight, 7)))
+    RangeRow(look, "Last night", stats(s.readings, s.band, atHour(midnight, 22, -1), atHour(midnight, 7)), "22:00 to 07:00")
     RangeRow(look, "Last 7 days", stats(s.readings, s.band, now - 7 * DAY))
-    if (day != null && day.hypo >= HYPO_WARN_PCT) Small(look, "Under ${show(HYPO_MGDL)} today is over the 4% target")
-    Small(look, "Last night is 22:00 to 07:00")
+    Small(look, "Aim for less than $HYPO_TARGET_PCT% of readings under ${show(HYPO_MGDL)}")
 }
 
 @Composable
@@ -361,10 +360,13 @@ private fun Figure(look: Look, value: String?, modifier: Modifier) = Text(
     style = TextStyle(fontFamily = look.font(true), fontWeight = FontWeight.Bold, fontSize = 18.sp, fontFeatureSettings = "tnum"),
 )
 
-/** One line of the time in range table. */
+/** One line of the time in range table, with the hours it covers under the name if they need spelling out. */
 @Composable
-private fun RangeRow(look: Look, name: String, st: Stats?) = Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
-    Text(name, Modifier.weight(1.3f).alignByBaseline(), color = look.c(Swatch.TEXT), fontFamily = look.font(), fontSize = 17.sp)
+private fun RangeRow(look: Look, name: String, st: Stats?, hours: String? = null) = Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+    Column(Modifier.weight(1.3f).alignByBaseline()) {
+        Text(name, color = look.c(Swatch.TEXT), fontFamily = look.font(), fontSize = 17.sp)
+        if (hours != null) Small(look, hours)
+    }
     Figure(look,st?.let { "${it.inRange}%" }, Modifier.weight(1f).alignByBaseline())
     Figure(look,st?.let { "${it.hypo}%" }, Modifier.weight(1f).alignByBaseline())
 }
