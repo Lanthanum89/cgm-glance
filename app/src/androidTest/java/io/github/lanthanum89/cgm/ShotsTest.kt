@@ -50,6 +50,7 @@ class ShotsTest {
             Reading(now - age - back * 5 * MIN, wave * (1 - w) + tail * w)
         }
         return Snapshot(list, Band(79.0, 180.0), listOf(now - 4 * DAY), now - 65 * HOUR, Insulin(1.25, null, now), now, now, now, now)
+            .copy(doses = LastDoses(Dose(1.75, now - 3 * HOUR), Dose(44.0, now - 3 * HOUR)))
     }
 
     @Test fun shots() {

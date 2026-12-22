@@ -123,6 +123,17 @@ class GlucoseTest {
         assertEquals(Insulin(null, 12.0, 9), parseInsulin("""{"iob":{"iob":"1"},"cob":{"cob":12}}""", 9))
     }
 
+    @Test fun findsLastBolusAndCarbs() {
+        val body = """[{"eventType":"Carb Correction","carbs":44,"mills":30},
+            {"eventType":"Correction Bolus","carbs":null,"insulin":1.75,"mills":30,"automatic":false},
+            {"insulin":0.6,"mills":20},{"carbs":13,"date":20},
+            {"insulin":0.1,"mills":40,"automatic":true},{"insulin":"2","mills":50},{"insulin":0,"mills":70},
+            {"eventType":"Site Change","mills":60},{"insulin":3,"carbs":50}]"""
+        assertEquals(LastDoses(Dose(1.75, 30), Dose(44.0, 30)), parseLastDoses(body))
+        assertEquals(LastDoses(Dose(0.6, 20), Dose(13.0, 20)), parseLastDoses("""[{"insulin":0.6,"date":20},{"carbs":13,"date":20}]"""))
+        assertEquals(LastDoses(null, null), parseLastDoses("[]"))
+    }
+
     @Test fun recheckIsOnlyOfferedWhenOutOfRange() {
         fun offered(g: Double, late: Long = 0) = canStartRecheck(current(run(g, g, g, g, g), band, now + late))
         assertFalse(offered(100.0))

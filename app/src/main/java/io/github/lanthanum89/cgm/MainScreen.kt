@@ -186,9 +186,10 @@ private fun Card(
     val podLife = podLife(pod, now)
     val insulin = s.insulin?.takeIf { now - it.at < STALE_MS && now - s.fetchedAt < STALE_MS }
     val iob = insulin?.iob?.let { "%.2f U".format(it) }
+    val bolus = s.doses?.bolus?.let { "%.2f U, %s".format(it.amount, recentClock(it.t, now)) }
     val (title, summary) = when (slot.id) {
         CardId.GRAPH -> "Last ${look.hours} hours" to null
-        CardId.INSULIN -> "Insulin and carbs" to (iob ?: "--")
+        CardId.INSULIN -> "Insulin and carbs" to (iob ?: bolus ?: "--")
         CardId.RANGE -> "In range today" to (stats(s.readings, s.band, today)?.let { "${it.inRange}%" } ?: "--")
         CardId.SENSOR -> sensorLife.title to sensorLife.value
         CardId.POD -> podLife.title to podLife.value
@@ -221,10 +222,16 @@ private fun Card(
                     }
                 }
                 CardId.INSULIN -> {
-                    Fact(look,"Insulin on board", iob)
-                    Fact(look,"Carbs on board", insulin?.cob?.let { "%.0f g".format(it) } ?: "None logged".takeIf { insulin?.iob != null })
-                    // The feed answered, but with neither figure: the share link isn't passing them on.
-                    if (insulin != null && insulin.iob == null && insulin.cob == null) Small(look, "The feed isn't sending these. Check what the share link shares in Nocturne.")
+                    // The feed answered, but with neither on board figure: the share link isn't passing them on.
+                    val bare = insulin != null && insulin.iob == null && insulin.cob == null
+                    if (!bare) {
+                        Fact(look, "Insulin on board", iob)
+                        Fact(look, "Carbs on board", insulin?.cob?.let { "%.0f g".format(it) } ?: "None logged".takeIf { insulin?.iob != null })
+                    }
+                    Fact(look, "Last bolus", bolus)
+                    Fact(look, "Last carbs", s.doses?.carbs?.let { "%.0f g, %s".format(it.amount, recentClock(it.t, now)) })
+                    if (s.doses != null) Small(look, "Last bolus and carbs are from the feed's log, which can be some hours behind.")
+                    if (bare) Small(look, "Insulin and carbs on board aren't in the feed. Check what the share link shares in Nocturne.")
                 }
                 CardId.RANGE -> RangeCard(look, s, now, today)
                 CardId.SENSOR -> {

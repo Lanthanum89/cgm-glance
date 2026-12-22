@@ -68,17 +68,25 @@ fun drawIcon(c: Canvas, size: Float, ok: Boolean, color: Int) {
     c.drawPath(path, stroke(color, (if (ok) 3f else 2.2f) * u))
 }
 
-/** Band shaded, 3.9 dashed, and gaps left as gaps. dp is pixels per dp. ink draws it all in one colour. */
-fun drawGraph(c: Canvas, w: Float, h: Float, dp: Float, look: Look, list: List<Reading>, band: Band, now: Long, hours: Int, ink: Int? = null) {
+/**
+ * Band shaded, 3.9 dashed, and gaps left as gaps. dp is pixels per dp. ink draws it all in one colour.
+ * labels are the figures down the side and along the bottom. panel is a colour to lay behind it all,
+ * for where the graph's colours would not show against what is already there.
+ */
+fun drawGraph(
+    c: Canvas, w: Float, h: Float, dp: Float, look: Look, list: List<Reading>, band: Band, now: Long, hours: Int,
+    ink: Int? = null, labels: Boolean = ink == null, panel: Int? = null,
+) {
     val from = now - hours * HOUR
     val xs = list.filter { it.t in from..now }
+    if (panel != null) c.drawRect(0f, 0f, w, h, Paint().apply { color = panel })
     val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = look.color(Swatch.MUTED)
         textSize = 12 * dp
         typeface = Faces.of(look.font, true)
     }
-    val left = if (ink == null) text.measureText(mmol(band.high)) + 6 * dp else 0f
-    val bottom = if (ink == null) h - 18 * dp else h
+    val left = if (labels) text.measureText(mmol(band.high)) + 6 * dp else if (panel != null) 6 * dp else 0f
+    val bottom = if (labels) h - 18 * dp else h
     val right = w - 6 * dp
     val lo = 36.0
     val hi = max(216.0, (xs.maxOfOrNull { it.mgdl } ?: 0.0) + 18)
@@ -92,7 +100,7 @@ fun drawGraph(c: Canvas, w: Float, h: Float, dp: Float, look: Look, list: List<R
     c.drawRect(left, y(band.high), right, y(band.low), fill)
     c.drawLine(left, y(HYPO_MGDL), right, y(HYPO_MGDL), stroke(low, dp).apply { pathEffect = DashPathEffect(floatArrayOf(4 * dp, 3 * dp), 0f) })
 
-    if (ink == null) {
+    if (labels) {
         c.drawText(mmol(band.high), 0f, y(band.high) + 4 * dp, text)
         c.drawText(mmol(HYPO_MGDL), 0f, y(HYPO_MGDL) + 4 * dp, text)
         c.drawText("${hours}h ago", left, h - 3 * dp, text)

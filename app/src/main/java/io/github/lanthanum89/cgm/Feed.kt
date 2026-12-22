@@ -61,6 +61,27 @@ fun parseInsulin(body: String, now: Long): Insulin {
     )
 }
 
+/** A bolus or some carbs from the feed's log: how much, and when it happened. */
+data class Dose(val amount: Double, val t: Long)
+
+data class LastDoses(val bolus: Dose?, val carbs: Dose?)
+
+/** The latest bolus and the latest carbs in the feed's log. An automatic delivery is not counted as a bolus. */
+fun parseLastDoses(body: String): LastDoses {
+    val a = JSONArray(body)
+    var bolus: Dose? = null
+    var carbs: Dose? = null
+    for (i in 0 until a.length()) {
+        val e = a.optJSONObject(i) ?: continue
+        val t = (e.opt("mills") as? Number ?: e.opt("date") as? Number)?.toLong()?.takeIf { it > 0 } ?: continue
+        val units = (e.opt("insulin") as? Number)?.toDouble()
+        val grams = (e.opt("carbs") as? Number)?.toDouble()
+        if (units != null && units > 0 && units.isFinite() && !e.optBoolean("automatic") && (bolus == null || t > bolus.t)) bolus = Dose(units, t)
+        if (grams != null && grams > 0 && grams.isFinite() && (carbs == null || t > carbs.t)) carbs = Dose(grams, t)
+    }
+    return LastDoses(bolus, carbs)
+}
+
 fun parsePodStart(body: String, key: String): Long? = found(JSONObject(body).optJSONObject(key))
 
 class Feed(private val base: String) {
@@ -72,6 +93,7 @@ class Feed(private val base: String) {
     fun band(): Band? = get("/api/v1/status.json", ::parseBand)
     fun sensorStarts(): List<Long> = get("/api/v2/properties/sage", ::parseSensorStarts)
     fun insulin(now: Long): Insulin = get("/api/v2/properties/iob,cob") { parseInsulin(it, now) }
+    fun lastDoses(): LastDoses = get("/api/v1/treatments.json?count=40", ::parseLastDoses)
     fun podStart(): Long? =
         get("/api/v2/properties/cage") { parsePodStart(it, "cage") }
             ?: get("/api/v2/properties/iage") { parsePodStart(it, "iage") }

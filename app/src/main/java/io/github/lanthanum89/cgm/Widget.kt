@@ -75,7 +75,9 @@ fun widget(context: Context, look: Look, widthDp: Int, heightDp: Int): RemoteVie
         val w = (widthDp * d - 42 * d - words).toInt().coerceIn(120, 1400)
         val h = ((heightDp - 6) * d).toInt().coerceIn(60, 700)
         v.setImageViewBitmap(R.id.graph, bitmap(w, h) {
-            drawGraph(it, w.toFloat(), h.toFloat(), d, look, s.readings, s.band, now, 3, if (look.poster) ink else look.color(Swatch.TEXT))
+            // In the graph's own colours. Light's widget is filled with the state's colour, which would swallow them,
+            // so there the graph sits on a panel of the look's background.
+            drawGraph(it, w.toFloat(), h.toFloat(), d, look, s.readings, s.band, now, 3, labels = false, panel = look.color(Swatch.BG).takeIf { look.poster })
         })
     }
     v.setContentDescription(

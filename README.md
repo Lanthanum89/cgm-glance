@@ -15,7 +15,7 @@ The readings in these pictures are made up.
 
 - **Reading at a glance:** value, trend arrow, delta, and how old the reading is. After 15 minutes it says "No data" instead of showing an old value as current.
 - **Two looks:** Light by day and Dark from sunset to sunrise, or one of them all the time. Light fills the top of the screen with the state's colour. Dark tints its background with it, so the state still shows at a glance without lighting up the room. Sunset is worked out for the middle of England, so no location permission is needed.
-- **Cards you can fold, hide and drag into order:** graph, insulin and carbs on board, time in range, sensor life, pod life, delta, and statistics (average, variation and time in each zone, with GMI and estimated HbA1c on the 7 days view).
+- **Cards you can fold, hide and drag into order:** graph, last bolus and carbs with insulin and carbs on board, time in range, sensor life, pod life, delta, and statistics (average, variation and time in each zone, with GMI and estimated HbA1c on the 7 days view).
 - **Make it your own:** one of seven fonts, reading size, graph length and style, and every colour. A look can be copied and pasted as text.
 - **Nudges:** low, low soon, dropping fast, very high, no readings for 30 minutes, and pod changes. They can be turned off.
 - **Recheck timer:** a reminder 15 minutes after treating. The button to start it only appears when the reading is out of range.
@@ -25,8 +25,10 @@ The readings in these pictures are made up.
 The app can only show what the share link passes on. Readings alone are enough for the main screen, the graph and the
 statistics. These need more, and stay blank until the link shares it:
 
-- **Insulin and carbs on board:** the feed has to send both figures, worked out by Nocturne. If the card says the feed
-  isn't sending them, check what the link shares in Nocturne. Sharing the treatments on their own is not enough, because
+- **Last bolus and last carbs:** the link has to share treatments. They are shown with their time, because the log can
+  be some hours behind what happened (Glooko, for one, passes them on late).
+- **Insulin and carbs on board:** the feed has to send both figures, worked out by Nocturne. If the card says they
+  aren't in the feed, check what the link shares in Nocturne. Sharing the treatments on their own is not enough, because
   the app doesn't work the figures out itself.
 - **Sensor and pod life:** these count from the sensor change and pod change logged in the feed. There is no way to set
   them by hand in the app, so a change that isn't in the feed shows as "No change found in the feed".

@@ -44,6 +44,7 @@ data class Snapshot(
     val fails: Int = 0,
     val error: String? = null,
     val detailsError: String? = null,
+    val doses: LastDoses? = null,
 ) {
     /** When the sensor went on, as logged in the feed: the later of its sensor change and sensor start. The pod's is podFeed. */
     val sensorStart: Long? get() = sensorFeed.maxOrNull()
@@ -171,21 +172,25 @@ object Store {
         }
         val due = now - s.detailsAt > 15 * MIN
         val insulin = part { feed.insulin(now) }
+        val doses = part(feed::lastDoses)
         val band = if (due) part(feed::band) else null
         val sensor = if (due) part(feed::sensorStarts) else null
         val pod = if (due) part(feed::podStart) else null
         val week = if (s.weekAt == 0L) part { feed.readings(now - KEEP, now) } else null
         val i = insulin.await()
+        val d = doses.await()
         val b = band?.await()
         val se = sensor?.await()
         val p = pod?.await()
         val w = week?.await()
         val slow = listOfNotNull("target range".takeIf { b?.isFailure == true }, "sensor".takeIf { se?.isFailure == true }, "pod".takeIf { p?.isFailure == true })
-        val failed = slow + listOfNotNull("insulin".takeIf { i.isFailure }, "7 day history".takeIf { w?.isFailure == true })
+        val failed = slow + listOfNotNull("insulin".takeIf { i.isFailure }, "last bolus and carbs".takeIf { d.isFailure }, "7 day history".takeIf { w?.isFailure == true })
         s.copy(
             readings = w?.getOrNull()?.let { all -> merge(s.readings, all.filter { it.t <= now + 2 * MIN }, now - KEEP) } ?: s.readings,
             weekAt = if (w?.isSuccess == true) now else s.weekAt,
             insulin = i.getOrNull(), // an old figure must never look current, so it goes blank instead
+            // These carry their own time, so the last known ones are kept if a fetch fails. One dated in the future is dropped.
+            doses = d.getOrNull()?.let { l -> LastDoses(l.bolus?.takeIf { it.t <= now + 2 * MIN }, l.carbs?.takeIf { it.t <= now + 2 * MIN }) } ?: s.doses,
             band = b?.getOrNull() ?: s.band,
             sensorFeed = se?.getOrNull() ?: s.sensorFeed,
             podFeed = if (p?.isSuccess == true) p.getOrNull() else s.podFeed,

@@ -35,6 +35,9 @@ import java.util.Locale
 fun clock(t: Long): String = SimpleDateFormat("HH:mm", Locale.UK).format(Date(t))
 fun dayClock(t: Long): String = SimpleDateFormat("EEE HH:mm", Locale.UK).format(Date(t))
 
+/** Just the time for something in the last 20 hours, with the day for anything older, so yesterday's 12:17 can't pass for today's. */
+fun recentClock(t: Long, now: Long): String = if (now - t < 20 * HOUR) clock(t) else dayClock(t)
+
 /** Keeps the phone awake just long enough to fetch. Times out on its own. */
 private object Awake {
     private var lock: PowerManager.WakeLock? = null
@@ -212,7 +215,7 @@ object Alerts {
             val text =
                 if (n == Nudge.NO_DATA) c.reading?.let { "Last reading ${mmol(it.mgdl)} at ${dayClock(it.t)}" }.orEmpty()
                 else "${c.value} mmol/L, ${c.trend.arrow?.words ?: "no trend yet"}"
-            post(context, NUDGE_ID + n.ordinal, message(context, "nudge", title, text, c.value))
+            post(context, NUDGE_ID + n.ordinal, message(context, "nudge", title, text, c.value, c.tier))
         }
         val pod = s.podFeed ?: return
         val stage = podStage(pod, now)
@@ -227,9 +230,13 @@ object Alerts {
         )
     }
 
-    private fun message(context: Context, channel: String, title: String, text: String, icon: String) =
+    /** The state's colour for a notification: always the Light look's, because Dark's are made for a black screen. */
+    private fun stateColor(t: Tier) = Store.settings.value.poster.tier(t)
+
+    private fun message(context: Context, channel: String, title: String, text: String, icon: String, tier: Tier = Tier.WARN) =
         NotificationCompat.Builder(context, channel)
             .setSmallIcon(IconCompat.createWithBitmap(valueIcon(icon)))
+            .setColor(stateColor(tier))
             .setContentTitle(title).setContentText(text)
             .setContentIntent(open(context)).setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH).setCategory(NotificationCompat.CATEGORY_REMINDER)
@@ -245,6 +252,8 @@ object Alerts {
             .setSmallIcon(IconCompat.createWithBitmap(valueIcon(c.value)))
             .setContentIntent(open(context))
             .setOngoing(true).setOnlyAlertOnce(true).setSilent(true)
+            // Filled with the state's colour. Android allows that for a foreground service's notification; some phones only tint the icon.
+            .setColor(stateColor(c.tier)).setColorized(true)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
         if (c.stale) {
             b.setContentTitle(c.label).setShowWhen(false)
@@ -260,6 +269,6 @@ object Alerts {
     fun recheck(context: Context): Notification {
         val c = Store.snapshot.value.current(System.currentTimeMillis())
         val text = if (c.stale) "15 minutes up. ${c.label}." else "15 minutes up. ${c.value} mmol/L, ${c.trend.arrow?.words ?: "no trend yet"}."
-        return message(context, "recheck", "Recheck now", text, "15")
+        return message(context, "recheck", "Recheck now", text, "15", c.tier)
     }
 }
