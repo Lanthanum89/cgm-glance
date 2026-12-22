@@ -24,7 +24,8 @@ enum class Font(val title: String, val family: String) {
 }
 
 enum class Mode(val title: String) {
-    AUTO("Poster by day, Night clock from sunset to sunrise"), POSTER("Always Poster"), NIGHT("Always Night clock")
+    // Shown as Light and Dark. The names here stay as they were, because saved settings and copied looks use them.
+    AUTO("Light by day, Dark from sunset to sunrise"), POSTER("Always Light"), NIGHT("Always Dark")
 }
 
 enum class Swatch(val key: String, val title: String) {
@@ -45,6 +46,14 @@ data class Look(
 ) {
     fun color(s: Swatch) = colors.getValue(s)
     fun tier(t: Tier) = color(when (t) { Tier.OK -> Swatch.OK; Tier.WARN -> Swatch.WARN; Tier.URGENT -> Swatch.LOW })
+
+    /**
+     * The colour behind the reading. Light fills it with the state's colour. Dark only tints its background with it,
+     * so the state shows at a glance but the screen stays dim at night. Dark's own in-range colour is the pale text
+     * colour, which would tint grey, so in range borrows the graph's in-range colour.
+     */
+    fun backdrop(t: Tier): Int =
+        if (poster) tier(t) else mix(color(Swatch.BG), if (t == Tier.OK) color(Swatch.G_OK) else tier(t), DARK_TINT)
 
     fun toJson() = JSONObject().apply {
         put("look", if (poster) "poster" else "night")
@@ -92,6 +101,14 @@ data class Look(
             "#6fc7c1", "#f0a93b", "#ff6259", "#6fc7c1",
         )
     }
+}
+
+const val DARK_TINT = 0.16f // how much of the state's colour goes into the Dark look's background
+
+/** A colour part of the way from a to b, channel by channel. */
+fun mix(a: Int, b: Int, part: Float): Int {
+    fun ch(shift: Int) = ((a shr shift and 0xFF) + ((b shr shift and 0xFF) - (a shr shift and 0xFF)) * part).toInt().coerceIn(0, 255)
+    return (0xFF shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
 }
 
 fun parseSettings(text: String): JSONObject? = try { JSONObject(text) } catch (_: JSONException) { null }

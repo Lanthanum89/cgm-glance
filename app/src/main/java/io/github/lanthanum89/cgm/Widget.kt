@@ -43,7 +43,7 @@ fun widget(context: Context, look: Look, widthDp: Int, heightDp: Int): RemoteVie
     val quiet = if (look.poster) ink else look.color(Swatch.MUTED)
     val v = RemoteViews(context.packageName, R.layout.widget)
 
-    v.setInt(android.R.id.background, "setBackgroundColor", if (look.poster) tier else look.color(Swatch.BG))
+    v.setInt(android.R.id.background, "setBackgroundColor", look.backdrop(c.tier))
     v.setOnClickPendingIntent(android.R.id.background, Alerts.open(context))
     v.setImageViewBitmap(R.id.icon, bitmap(48, 48) { drawIcon(it, 48f, c.tier == Tier.OK, ink) })
     val face = Faces.of(look.font, true)

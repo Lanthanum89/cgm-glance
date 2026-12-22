@@ -77,7 +77,7 @@ class MainActivity : ComponentActivity() {
         }
 
         val onMain = settings.link != null && !inSettings
-        val top = if (onMain && look.poster) look.tier(snapshot.current(now).tier) else look.color(Swatch.BG)
+        val top = if (onMain) look.backdrop(snapshot.current(now).tier) else look.color(Swatch.BG)
         LaunchedEffect(top) {
             WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = inkOn(top) != -1
         }
@@ -126,7 +126,6 @@ class MainActivity : ComponentActivity() {
                         fun Look.fold() = copy(cards = cards.map { if (id == null || it.id == id) it.copy(open = open) else it })
                         Store.change { if (look.poster) it.copy(poster = it.poster.fold()) else it.copy(night = it.night.fold()) }
                     },
-                    onChange = Store::change,
                 )
             }
         }

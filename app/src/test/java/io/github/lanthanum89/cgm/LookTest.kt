@@ -41,4 +41,16 @@ class LookTest {
             for (t in Tier.entries) assertTrue(contrast(l.tier(t), if (l.poster) inkOn(l.tier(t)) else bg) >= 4.5)
         }
     }
+
+    @Test fun darkTintKeepsEverythingReadable() {
+        val l = Look.NIGHT
+        for (t in Tier.entries) {
+            val behind = l.backdrop(t)
+            assertTrue("$t is tinted", behind != l.color(Swatch.BG))
+            assertTrue("$t stays dark", contrast(behind, l.color(Swatch.BG)) < 1.5)
+            for (ink in listOf(l.tier(t), l.color(Swatch.TEXT), l.color(Swatch.MUTED))) assertTrue("$t ink", contrast(ink, behind) >= 4.5)
+        }
+        assertEquals(Look.POSTER.tier(Tier.URGENT), Look.POSTER.backdrop(Tier.URGENT)) // Light fills it outright
+        assertEquals(0xFF7F4020.toInt(), mix(0xFF000000.toInt(), 0xFFFF8040.toInt(), 0.5f))
+    }
 }

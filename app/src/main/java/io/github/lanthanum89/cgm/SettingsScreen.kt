@@ -132,8 +132,8 @@ fun SettingsScreen(s: Settings, onBack: () -> Unit, onLink: (String) -> Unit) {
 
         Heading("Change a look")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(!night, { night = false }, { Text("Poster") })
-            FilterChip(night, { night = true }, { Text("Night clock") })
+            FilterChip(!night, { night = false }, { Text("Light") })
+            FilterChip(night, { night = true }, { Text("Dark") })
         }
         Body("Reading size")
         Slider(
@@ -159,7 +159,7 @@ fun SettingsScreen(s: Settings, onBack: () -> Unit, onLink: (String) -> Unit) {
 
         Heading("Copy or paste a look")
         CopyPaste(look) { pasted -> edit { it.with(pasted) }; Store.change { it.withFont((if (night) it.night else it.poster).font) } }
-        Reset(if (night) "Night clock" else "Poster") { edit { (if (night) Look.NIGHT else Look.POSTER).copy(font = it.font) } }
+        Reset(if (night) "Dark" else "Light") { edit { (if (night) Look.NIGHT else Look.POSTER).copy(font = it.font) } }
 
         Heading("Nudges")
         Row(
@@ -244,7 +244,7 @@ private fun CardOrder(cards: List<CardSlot>, onChange: ((List<CardSlot>) -> List
 private fun ColourRow(look: Look, sw: Swatch, onChange: (Int) -> Unit) {
     var text by remember { mutableStateOf(hex(look.color(sw))) }
     val bg = look.color(Swatch.BG)
-    // Poster puts black or white text on its state colours, so those are always readable there.
+    // The Light look puts black or white text on its state colours, so those are always readable there.
     val faint = when (sw) {
         Swatch.TEXT, Swatch.MUTED -> contrast(look.color(sw), bg) < 4.5
         Swatch.G_OK, Swatch.G_HIGH, Swatch.G_LOW -> contrast(look.color(sw), bg) < 3 // shapes, not text

@@ -214,15 +214,15 @@ object Alerts {
                 else "${c.value} mmol/L, ${c.trend.arrow?.words ?: "no trend yet"}"
             post(context, NUDGE_ID + n.ordinal, message(context, "nudge", title, text, c.value))
         }
-        val pod = settings.pod(s) ?: return
-        val stage = podStage(pod.t, now)
+        val pod = s.podFeed ?: return
+        val stage = podStage(pod, now)
         val (lastPod, lastStage) = Store.podNudged
-        if (stage == 0 || (lastPod == pod.t && lastStage >= stage)) return
-        Store.podNudged = pod.t to stage
-        val left = pod.t + POD_MS - now
+        if (stage == 0 || (lastPod == pod && lastStage >= stage)) return
+        Store.podNudged = pod to stage
+        val left = pod + POD_MS - now
         if (settings.nudges) post(
             context, POD_ID,
-            if (stage == 1) message(context, "nudge", "Pod change due", "In ${duration(left)}, at ${dayClock(pod.t + POD_MS)}", "Pod")
+            if (stage == 1) message(context, "nudge", "Pod change due", "In ${duration(left)}, at ${dayClock(pod + POD_MS)}", "Pod")
             else message(context, "nudge", "Pod has ended", "${duration(left + POD_GRACE_MS)} of grace left", "Pod")
         )
     }

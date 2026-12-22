@@ -98,7 +98,7 @@ class ShotsTest {
         // Every card open, in another font, then the settings screen
         for (mode in listOf(Mode.POSTER, Mode.NIGHT)) {
             fun Look.all(f: Font) = copy(font = f, cards = cards.map { it.copy(open = true) })
-            Store.change { it.copy(mode = mode, recheckAt = System.currentTimeMillis(), podMark = System.currentTimeMillis(), poster = it.poster.all(Font.MONO), night = it.night.all(Font.MONO)) }
+            Store.change { it.copy(mode = mode, recheckAt = System.currentTimeMillis(),poster = it.poster.all(Font.MONO), night = it.night.all(Font.MONO)) }
             Store.show(demo(61.0, 0.0))
             ActivityScenario.launch(MainActivity::class.java).use {
                 val n = mode.name.lowercase()

@@ -24,8 +24,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -33,7 +31,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -66,12 +63,12 @@ fun Look.c(s: Swatch) = Color(color(s))
 fun MainScreen(
     look: Look, s: Snapshot, settings: Settings, now: Long, batteryOk: Boolean, notifyOk: Boolean,
     onBattery: () -> Unit, onNotify: () -> Unit, onRefresh: () -> Unit, onSettings: () -> Unit, onRecheck: (Boolean) -> Unit,
-    onFold: (CardId?, Boolean) -> Unit, onChange: ((Settings) -> Settings) -> Unit,
+    onFold: (CardId?, Boolean) -> Unit,
 ) {
     val c = s.current(now)
     Column(Modifier.fillMaxSize().background(look.c(Swatch.BG))) {
     // Stays put, so scrolled text never runs behind the clock.
-    Spacer(Modifier.fillMaxWidth().background(if (look.poster) Color(look.tier(c.tier)) else look.c(Swatch.BG)).windowInsetsTopHeight(WindowInsets.statusBars))
+    Spacer(Modifier.fillMaxWidth().background(Color(look.backdrop(c.tier))).windowInsetsTopHeight(WindowInsets.statusBars))
     Column(Modifier.verticalScroll(rememberScrollState())) {
         Hero(look, c, now, onSettings)
         Column(Modifier.padding(horizontal = 20.dp).windowInsetsPadding(WindowInsets.navigationBars)) {
@@ -79,13 +76,13 @@ fun MainScreen(
             s.detailsError?.let { Notice(look, it, null) {} }
             if (!batteryOk) Notice(look, "Readings may stop updating while the phone sleeps.", "Allow updates", onBattery)
             if (!notifyOk) Notice(look, "Notifications are off, so the reading won't show there.", "Turn on", onNotify)
-            Recheck(look, recheckLeft(settings.recheckAt, now), onRecheck)
+            Recheck(look, recheckLeft(settings.recheckAt, now), canStartRecheck(c), onRecheck)
             val shown = look.cards.filter { it.on }
             Row(Modifier.fillMaxWidth(), Arrangement.End) {
                 TextButton({ onFold(null, true) }, enabled = shown.any { !it.open }) { Text("Show all", fontFamily = look.font()) }
                 TextButton({ onFold(null, false) }, enabled = shown.any { it.open }) { Text("Hide all", fontFamily = look.font()) }
             }
-            shown.forEach { Card(look, it, s, settings, c, now, { onFold(it.id, !it.open) }, onChange) }
+            shown.forEach { Card(look, it, s, c, now) { onFold(it.id, !it.open) } }
             Spacer(Modifier.height(24.dp))
         }
     }
@@ -104,7 +101,7 @@ private fun Hero(look: Look, c: Current, now: Long, onSettings: () -> Unit) {
         else -> listOfNotNull(c.trend.delta?.let { "${signedMmol(it)} mmol/L" }, "$ago ago").joinToString(", ")
     }
     Column(
-        Modifier.fillMaxWidth().background(if (look.poster) tier else look.c(Swatch.BG))
+        Modifier.fillMaxWidth().background(Color(look.backdrop(c.tier)))
             .padding(start = 20.dp, end = 20.dp, bottom = 18.dp)
     ) {
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
@@ -148,7 +145,9 @@ private fun Notice(look: Look, message: String, action: String?, onClick: () -> 
 }
 
 @Composable
-private fun Recheck(look: Look, left: Int?, onRecheck: (Boolean) -> Unit) {
+private fun Recheck(look: Look, left: Int?, offer: Boolean, onRecheck: (Boolean) -> Unit) {
+    // A countdown that is already running always shows, so it can be finished or cancelled once back in range.
+    if (left == null && !offer) return
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         when (left) {
             null -> OutlinedButton({ onRecheck(true) }) { Text("Treated, recheck in 15 min", fontFamily = look.font()) }
@@ -177,14 +176,14 @@ private fun atHour(midnight: Long, hour: Int, dayOffset: Int = 0) = Calendar.get
 /** A card with a heading that folds it away. Folded, the heading still shows the main figure. */
 @Composable
 private fun Card(
-    look: Look, slot: CardSlot, s: Snapshot, settings: Settings, c: Current, now: Long,
-    onToggle: () -> Unit, onChange: ((Settings) -> Settings) -> Unit,
+    look: Look, slot: CardSlot, s: Snapshot, c: Current, now: Long,
+    onToggle: () -> Unit,
 ) {
     val today = midnight(now)
-    val sensor = settings.sensor(s)
-    val pod = settings.pod(s)
-    val sensorLife = sensorLife(sensor?.t, now)
-    val podLife = podLife(pod?.t, now)
+    val sensor = s.sensorStart
+    val pod = s.podFeed
+    val sensorLife = sensorLife(sensor, now)
+    val podLife = podLife(pod, now)
     val insulin = s.insulin?.takeIf { now - it.at < STALE_MS && now - s.fetchedAt < STALE_MS }
     val iob = insulin?.iob?.let { "%.2f U".format(it) }
     val (title, summary) = when (slot.id) {
@@ -223,23 +222,16 @@ private fun Card(
                 }
                 CardId.INSULIN -> {
                     Fact(look,"Insulin on board", iob)
-                    Fact(look,"Carbs on board", if (insulin == null) null else insulin.cob?.let { "%.0f g".format(it) } ?: "None logged")
+                    Fact(look,"Carbs on board", insulin?.cob?.let { "%.0f g".format(it) } ?: "None logged".takeIf { insulin?.iob != null })
+                    // The feed answered, but with neither figure: the share link isn't passing them on.
+                    if (insulin != null && insulin.iob == null && insulin.cob == null) Small(look, "The feed isn't sending these. Check what the share link shares in Nocturne.")
                 }
                 CardId.RANGE -> RangeCard(look, s, now, today)
                 CardId.SENSOR -> {
                     LifeBody(look, sensorLife, sensor, SENSOR_MS, now)
-                    val feedStart = sensor?.takeIf { !it.byHand && now - it.t < DAY }
-                    // A start logged with no new sensor: set it aside and go back to the one before.
-                    if (feedStart != null) Confirm(look, "Not a new sensor", "Set this sensor start aside?", "The countdown goes back to the sensor before it.", "Set aside") {
-                        onChange { it.copy(sensorIgnored = feedStart.t) }
-                    }
-                    MarkRow(look, "sensor", sensor?.byHand == true || settings.sensorIgnored in s.sensorFeed,
-                        onMark = { t -> onChange { it.copy(sensorMark = t) } },
-                        onUndo = { onChange { it.copy(sensorMark = null, sensorIgnored = null) } })
                 }
                 CardId.POD -> {
                     LifeBody(look, podLife, pod, POD_MS, now)
-                    MarkRow(look, "pod", pod?.byHand == true, onMark = { t -> onChange { it.copy(podMark = t) } }, onUndo = { onChange { it.copy(podMark = null) } })
                 }
                 CardId.CHANGE -> {
                     Fact(look,"5 min", c.trend.delta?.takeIf { !c.stale }?.let(::signedMmol))
@@ -323,10 +315,10 @@ private fun BarRow(look: Look, name: String, pct: Double?, sw: Swatch) = Column(
 }
 
 @Composable
-private fun LifeBody(look: Look, life: Life, start: Start?, session: Long, now: Long) {
+private fun LifeBody(look: Look, life: Life, start: Long?, session: Long, now: Long) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (life.tier != Tier.OK) {
-            // Drawn in the text colour: on Poster's pale background the amber is too faint for a thin icon.
+            // Drawn in the text colour: on the Light look's pale background the amber is too faint for a thin icon.
             Icon(22.dp) { drawIcon(it, size.width, false, look.color(Swatch.TEXT)) }
             Spacer(Modifier.size(8.dp))
         }
@@ -335,29 +327,9 @@ private fun LifeBody(look: Look, life: Life, start: Start?, session: Long, now: 
     if (life.used != null) Row(Modifier.fillMaxWidth().padding(vertical = 8.dp).height(12.dp).background(look.c(Swatch.TRACK))) {
         Spacer(Modifier.fillMaxWidth(life.used).fillMaxHeight().background(Color(look.tier(life.tier))))
     }
-    val end = start?.let { it.t + session }
-    if (end == null) Small(look, "No change found in the feed")
-    else {
-        Fact(look,if (end > now) "Ends" else "Ended", dayClock(end))
-        if (start.byHand) Small(look, "Marked by hand")
-    }
-}
-
-/** For a change the feed hasn't logged. The later of the feed and the mark wins. */
-@Composable
-private fun MarkRow(look: Look, what: String, canUndo: Boolean, onMark: (Long) -> Unit, onUndo: () -> Unit) =
-    if (canUndo) OutlinedButton(onUndo, Modifier.padding(top = 6.dp)) { Text("Go back to the feed's time", fontFamily = look.font()) }
-    else Confirm(look, "Changed now", "Mark the $what as changed now?", "The countdown restarts from now. This is only on this phone.", "Mark changed") { onMark(System.currentTimeMillis()) }
-
-@Composable
-private fun Confirm(look: Look, button: String, title: String, text: String, action: String, onYes: () -> Unit) {
-    var asking by remember { mutableStateOf(false) }
-    OutlinedButton({ asking = true }, Modifier.padding(top = 6.dp)) { Text(button, fontFamily = look.font()) }
-    if (asking) AlertDialog(
-        onDismissRequest = { asking = false }, title = { Text(title) }, text = { Text(text) },
-        confirmButton = { Button({ asking = false; onYes() }) { Text(action) } },
-        dismissButton = { TextButton({ asking = false }) { Text("Cancel") } },
-    )
+    val end = start?.let { it + session }
+    if (end == null) Small(look, "No change found in the feed. Check what the share link shares in Nocturne.")
+    else Fact(look, if (end > now) "Ends" else "Ended", dayClock(end))
 }
 
 @Composable

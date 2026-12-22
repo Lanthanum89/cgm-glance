@@ -123,12 +123,15 @@ class GlucoseTest {
         assertEquals(Insulin(null, 12.0, 9), parseInsulin("""{"iob":{"iob":"1"},"cob":{"cob":12}}""", 9))
     }
 
-    @Test fun laterOfFeedAndMarkWins() {
-        assertEquals(Start(9, false), startOf(listOf(4, 9), null))
-        assertEquals(Start(10, true), startOf(listOf(4, 9), 10))
-        assertEquals(Start(9, false), startOf(listOf(4, 9), 8))
-        assertEquals(Start(4, false), startOf(listOf(4, 9), null, 9)) // false start set aside
-        assertNull(startOf(emptyList(), null))
+    @Test fun recheckIsOnlyOfferedWhenOutOfRange() {
+        fun offered(g: Double, late: Long = 0) = canStartRecheck(current(run(g, g, g, g, g), band, now + late))
+        assertFalse(offered(100.0))
+        assertTrue(offered(65.0))
+        assertTrue(offered(75.0)) // below the site's range, though not under 3.9
+        assertTrue(offered(200.0))
+        assertTrue(offered(260.0))
+        assertFalse(offered(65.0, 20 * MIN)) // an old low is not a current one
+        assertTrue(canStartRecheck(current(run(120.0, 112.0, 104.0, 96.0, 88.0), band, now))) // low soon
     }
 
     @Test fun fullStatistics() {

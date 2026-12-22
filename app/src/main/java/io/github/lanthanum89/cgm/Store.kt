@@ -45,6 +45,9 @@ data class Snapshot(
     val error: String? = null,
     val detailsError: String? = null,
 ) {
+    /** When the sensor went on, as logged in the feed: the later of its sensor change and sensor start. The pod's is podFeed. */
+    val sensorStart: Long? get() = sensorFeed.maxOrNull()
+
     fun current(now: Long): Current {
         val c = current(readings, band, now)
         return if (readings.isEmpty() && fetchedAt == 0L && error == null) c.copy(label = "Loading") else c
@@ -58,13 +61,7 @@ data class Settings(
     val night: Look = Look.NIGHT,
     val recheckAt: Long? = null,
     val nudges: Boolean = true,
-    val sensorMark: Long? = null,
-    val sensorIgnored: Long? = null,
-    val podMark: Long? = null,
 ) {
-    fun sensor(s: Snapshot) = startOf(s.sensorFeed, sensorMark, sensorIgnored)
-    fun pod(s: Snapshot) = startOf(listOfNotNull(s.podFeed), podMark)
-
     /** One font for both looks, so a choice made in the day carries on at night. */
     fun withFont(f: Font) = copy(poster = poster.copy(font = f), night = night.copy(font = f))
 
@@ -98,10 +95,12 @@ object Store {
             mode = Mode.entries.find { it.name == prefs.getString("mode", null) } ?: Mode.AUTO,
             poster = look("poster", Look.POSTER),
             night = look("night", Look.NIGHT),
-            recheckAt = time("recheck"), sensorMark = time("sensorMark"), sensorIgnored = time("sensorIgnored"), podMark = time("podMark"),
+            recheckAt = time("recheck"),
             nudges = prefs.getBoolean("nudges", true),
         ).let { it.withFont(it.poster.font) }
         _snapshot.value = read()
+        // Sensor and pod times used to be markable by hand. They come from the feed only now, so old marks are cleared.
+        prefs.edit { remove("sensorMark"); remove("sensorIgnored"); remove("podMark") }
     }
 
     fun change(f: (Settings) -> Settings) {
@@ -114,9 +113,6 @@ object Store {
             putString("poster", s.poster.toJson().toString())
             putString("night", s.night.toJson().toString())
             putLong("recheck", s.recheckAt ?: 0)
-            putLong("sensorMark", s.sensorMark ?: 0)
-            putLong("sensorIgnored", s.sensorIgnored ?: 0)
-            putLong("podMark", s.podMark ?: 0)
             putBoolean("nudges", s.nudges)
         }
         if (s.link != before.link) show(Snapshot()) // never show one feed's readings under another

@@ -86,15 +86,6 @@ const val ESTIMATE_DAYS = 7
  */
 fun estimateReady(count: Int, days: Int): Boolean = days >= ESTIMATE_DAYS && count >= days * 288 * 0.7
 
-/** When a sensor or pod went on, and whether that came from the feed or was marked by hand. */
-data class Start(val t: Long, val byHand: Boolean)
-
-/** The later of the feed and a mark made by hand wins. A feed time set aside as a false start is skipped. */
-fun startOf(feed: List<Long>, mark: Long?, ignored: Long? = null): Start? {
-    val f = feed.filter { it != ignored }.maxOrNull()
-    return if (mark != null && (f == null || mark > f)) Start(mark, true) else f?.let { Start(it, false) }
-}
-
 data class Life(val tier: Tier, val title: String, val value: String, val used: Float?)
 
 fun mmol(mgdl: Double): String = String.format(Locale.UK, "%.1f", mgdl / MGDL_PER_MMOL)
@@ -263,6 +254,9 @@ fun nextWait(lastReading: Long?, fails: Int, now: Long): Long {
         else -> 5 * MIN
     }
 }
+
+/** The recheck button is only offered when there is something to treat: a current reading that is not in range. */
+fun canStartRecheck(c: Current): Boolean = !c.stale && c.tier != Tier.OK
 
 /** Minutes left on a recheck, 0 when due, null when there is none or it has dropped itself. */
 fun recheckLeft(startedAt: Long?, now: Long): Int? {
