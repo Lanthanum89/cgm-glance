@@ -1,0 +1,99 @@
+package io.github.lanthanum89.cgm
+
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
+
+enum class CardId(val title: String) {
+    GRAPH("Graph"), RANGE("Time in range"), SENSOR("Sensor"), POD("Pod"), CHANGE("Change"), STATS("Average and GMI")
+}
+
+data class CardSlot(val id: CardId, val on: Boolean)
+
+enum class Mode(val title: String) {
+    AUTO("Poster by day, Night clock in dark mode"), POSTER("Always Poster"), NIGHT("Always Night clock")
+}
+
+enum class Swatch(val key: String, val title: String) {
+    BG("bg", "Background"), TEXT("text", "Text"), MUTED("muted", "Quiet text"), TRACK("track", "Lines"),
+    OK("ok", "In range"), WARN("warn", "Out of range"), LOW("low", "Low and very high"),
+}
+
+/** Everything about a look that can be changed. The JSON matches what the mockup page copies. */
+data class Look(
+    val poster: Boolean,
+    val colors: Map<Swatch, Int>,
+    val size: Int,
+    val hours: Int,
+    val dots: Boolean,
+    val cards: List<CardSlot>,
+) {
+    fun color(s: Swatch) = colors.getValue(s)
+    fun tier(t: Tier) = color(when (t) { Tier.OK -> Swatch.OK; Tier.WARN -> Swatch.WARN; Tier.URGENT -> Swatch.LOW })
+
+    fun toJson() = JSONObject().apply {
+        put("look", if (poster) "poster" else "night")
+        colors.forEach { (k, v) -> put(k.key, hex(v)) }
+        put("size", size).put("hours", hours).put("graph", if (dots) "dots" else "line")
+        put("cards", JSONArray(cards.map { JSONObject().put("id", it.id.name.lowercase()).put("on", it.on) }))
+    }
+
+    /** Applies settings on top of this look. Anything missing or out of bounds keeps its current value. */
+    fun with(o: JSONObject): Look {
+        val picked = mutableListOf<CardSlot>()
+        o.optJSONArray("cards")?.let { a ->
+            for (i in 0 until a.length()) {
+                val c = a.optJSONObject(i) ?: continue
+                val id = CardId.entries.find { it.name.equals(c.optString("id"), true) } ?: continue
+                if (picked.none { it.id == id }) picked += CardSlot(id, c.optBoolean("on", true))
+            }
+        }
+        return copy(
+            colors = colors.mapValues { (k, v) -> parseHex(o.optString(k.key)) ?: v },
+            size = o.optInt("size", size).coerceIn(SIZES),
+            hours = o.optInt("hours", hours).takeIf { it in HOURS } ?: hours,
+            dots = when (o.optString("graph")) { "dots" -> true; "line" -> false; else -> dots },
+            cards = picked + cards.filter { c -> picked.none { it.id == c.id } },
+        )
+    }
+
+    companion object {
+        val HOURS = listOf(3, 6, 12, 24)
+        val SIZES = 64..160
+        private val ALL = CardId.entries.map { CardSlot(it, true) }
+        private fun make(poster: Boolean, size: Int, hours: Int, vararg hex: String) =
+            Look(poster, Swatch.entries.zip(hex.map { parseHex(it)!! }).toMap(), size, hours, true, ALL)
+
+        val POSTER = make(true, 150, 3, "#fffdf7", "#141414", "#5b5850", "#d8d4c8", "#8fd6a8", "#ffbf2e", "#d3173a")
+        val NIGHT = make(false, 112, 6, "#000000", "#d9d4c7", "#958f82", "#33312c", "#d9d4c7", "#f0a93b", "#ff6259")
+    }
+}
+
+fun parseSettings(text: String): JSONObject? = try { JSONObject(text) } catch (_: JSONException) { null }
+
+fun hex(c: Int) = "#%06x".format(c and 0xFFFFFF)
+fun parseHex(s: String): Int? =
+    if (Regex("#?[0-9a-fA-F]{6}").matches(s.trim())) (0xFF000000 or s.trim().removePrefix("#").toLong(16)).toInt() else null
+
+private fun luminance(c: Int): Double {
+    fun ch(shift: Int): Double {
+        val x = (c shr shift and 0xFF) / 255.0
+        return if (x <= 0.04045) x / 12.92 else ((x + 0.055) / 1.055).pow(2.4)
+    }
+    return 0.2126 * ch(16) + 0.7152 * ch(8) + 0.0722 * ch(0)
+}
+
+fun contrast(a: Int, b: Int): Double {
+    val x = luminance(a)
+    val y = luminance(b)
+    return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+}
+
+/** Black or white, whichever reads better on this colour. */
+fun inkOn(c: Int): Int {
+    val dark = 0xFF111111.toInt()
+    return if (contrast(c, dark) > contrast(c, -1)) dark else -1
+}

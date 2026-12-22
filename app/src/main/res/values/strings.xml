@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Glucose</string>
+    <string name="widget_description">Latest reading, how old it is, and the last 3 hours</string>
+</resources>

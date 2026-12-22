@@ -1,0 +1,216 @@
+package io.github.lanthanum89.cgm
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+
+@Composable
+private fun Page(content: @Composable () -> Unit) = Column(
+    Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).windowInsetsPadding(WindowInsets.safeDrawing)
+        .verticalScroll(rememberScrollState()).padding(20.dp),
+    Arrangement.spacedBy(8.dp),
+) { content() }
+
+@Composable
+private fun Body(text: String) = Text(text, color = MaterialTheme.colorScheme.onBackground)
+
+@Composable
+private fun Heading(text: String) = Text(
+    text, Modifier.padding(top = 16.dp).semantics { heading() },
+    style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground,
+)
+
+/** Asks for the share link: on first launch, or from settings to change it. */
+@Composable
+fun LinkScreen(look: Look, onCancel: (() -> Unit)?, onSave: (String) -> Unit) = Page {
+    var text by remember { mutableStateOf("") } // not saved with screen state, because the link is private
+    var wrong by remember { mutableStateOf(false) }
+    Text(if (onCancel == null) "Connect to Nocturne" else "Change share link", style = MaterialTheme.typography.headlineSmall, color = Color(look.color(Swatch.TEXT)))
+    Body("Paste the Nocturne share link. It stays on this phone. Anyone with the link can see the readings, so keep it private.")
+    OutlinedTextField(
+        text, { text = it; wrong = false }, Modifier.fillMaxWidth(), singleLine = true, isError = wrong,
+        label = { Text("Share link") },
+        supportingText = if (wrong) ({ Text("That isn't a full link. It should start with https://") }) else null,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+    )
+    Button({ cleanLink(text)?.let(onSave) ?: run { wrong = true } }) { Text("Save link") }
+    if (onCancel != null) TextButton(onCancel) { Text("Cancel") }
+    Body("This app is a display and a nudge. Dexcom and the phone it's paired with stay the real alarm.")
+}
+
+@Composable
+fun SettingsScreen(s: Settings, onBack: () -> Unit, onLink: (String) -> Unit) {
+    var changingLink by rememberSaveable { mutableStateOf(false) }
+    var night by rememberSaveable { mutableStateOf(s.mode == Mode.NIGHT) }
+    val look = if (night) s.night else s.poster
+    fun edit(f: (Look) -> Look) = Store.change { if (night) it.copy(night = f(it.night)) else it.copy(poster = f(it.poster)) }
+
+    if (changingLink) return LinkScreen(look, { changingLink = false }) { onLink(it); changingLink = false }
+
+    Page {
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            Text("Settings", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onBackground)
+            TextButton(onBack) { Text("Done") }
+        }
+        Heading("Which look to use")
+        Mode.entries.forEach { m ->
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(s.mode == m, role = Role.RadioButton) { Store.change { it.copy(mode = m) } },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(s.mode == m, null, Modifier.padding(end = 12.dp))
+                Body(m.title)
+            }
+        }
+
+        Heading("Change a look")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(!night, { night = false }, { Text("Poster") })
+            FilterChip(night, { night = true }, { Text("Night clock") })
+        }
+        Body("Reading size")
+        Slider(
+            look.size.toFloat(), { v -> edit { it.copy(size = v.toInt()) } }, Modifier.semantics { contentDescription = "Reading size" },
+            valueRange = Look.SIZES.first.toFloat()..Look.SIZES.last.toFloat(),
+        )
+        Body("Graph length")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Look.HOURS.forEach { h -> FilterChip(look.hours == h, { edit { it.copy(hours = h) } }, { Text("$h h") }) }
+        }
+        Body("Graph style")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(look.dots, { edit { it.copy(dots = true) } }, { Text("Dots") })
+            FilterChip(!look.dots, { edit { it.copy(dots = false) } }, { Text("Line") })
+        }
+
+        Heading("What shows, and in what order")
+        look.cards.forEachIndexed { i, slot ->
+            fun move(by: Int) = edit { l -> l.copy(cards = l.cards.toMutableList().apply { add(i + by, removeAt(i)) }) }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.weight(1f).heightIn(min = 48.dp).toggleable(slot.on, role = Role.Checkbox) { on ->
+                        edit { l -> l.copy(cards = l.cards.map { if (it.id == slot.id) it.copy(on = on) else it }) }
+                    },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(slot.on, null, Modifier.padding(end = 12.dp))
+                    Body(slot.id.title)
+                }
+                TextButton({ move(-1) }, Modifier.semantics { contentDescription = "Move ${slot.id.title} up" }, enabled = i > 0) { Text("Up") }
+                TextButton({ move(1) }, Modifier.semantics { contentDescription = "Move ${slot.id.title} down" }, enabled = i < look.cards.lastIndex) { Text("Down") }
+            }
+        }
+
+        Heading("Colours")
+        Swatch.entries.forEach { sw -> key(night, sw, look.color(sw)) { ColourRow(look, sw) { c -> edit { it.copy(colors = it.colors + (sw to c)) } } } }
+
+        Heading("Copy or paste a look")
+        CopyPaste(look) { pasted -> edit { it.with(pasted) } }
+        Reset(if (night) "Night clock" else "Poster") { edit { if (night) Look.NIGHT else Look.POSTER } }
+
+        Heading("Feed")
+        OutlinedButton({ changingLink = true }) { Text("Change share link") }
+    }
+}
+
+@Composable
+private fun ColourRow(look: Look, sw: Swatch, onChange: (Int) -> Unit) {
+    var text by remember { mutableStateOf(hex(look.color(sw))) }
+    val bg = look.color(Swatch.BG)
+    // Poster puts black or white text on its state colours, so those are always readable there.
+    val faint = when (sw) {
+        Swatch.TEXT, Swatch.MUTED -> contrast(look.color(sw), bg) < 4.5
+        Swatch.OK, Swatch.WARN, Swatch.LOW -> !look.poster && contrast(look.color(sw), bg) < 4.5
+        else -> false
+    }
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Column(Modifier.size(40.dp).background(Color(look.color(sw))).border(1.dp, MaterialTheme.colorScheme.outline)) {}
+        Column(Modifier.weight(1f)) {
+            Body(sw.title)
+            if (faint) Body("Too faint to read easily")
+        }
+        OutlinedTextField(
+            text, { text = it; parseHex(it)?.let(onChange) }, Modifier.width(130.dp).semantics { contentDescription = "${sw.title} colour code" },
+            singleLine = true, isError = parseHex(text) == null,
+        )
+    }
+}
+
+@Composable
+private fun CopyPaste(look: Look, onPaste: (org.json.JSONObject) -> Unit) {
+    val context = LocalContext.current
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    var message by remember { mutableStateOf<String?>(null) }
+    Body("Works with Copy settings on the mockup page too.")
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton({
+            clipboard.setPrimaryClip(ClipData.newPlainText("Look", look.toJson().toString(1)))
+            message = "Copied"
+        }) { Text("Copy look") }
+        OutlinedButton({
+            val o = clipboard.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()?.let(::parseSettings)
+            message = if (o == null) "The clipboard doesn't hold a copied look" else { onPaste(o); "Pasted" }
+        }) { Text("Paste look") }
+    }
+    message?.let { Body(it) }
+}
+
+@Composable
+private fun Reset(name: String, onReset: () -> Unit) {
+    var asking by remember { mutableStateOf(false) }
+    TextButton({ asking = true }) { Text("Reset $name") }
+    if (asking) AlertDialog(
+        onDismissRequest = { asking = false },
+        title = { Text("Reset $name?") },
+        text = { Text("Your colours, sizes and card order for this look go back to the original.") },
+        confirmButton = { Button({ onReset(); asking = false }) { Text("Reset look") } },
+        dismissButton = { TextButton({ asking = false }) { Text("Cancel") } },
+    )
+}

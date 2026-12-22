@@ -1,0 +1,88 @@
+package io.github.lanthanum89.cgm
+
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
+import java.net.URI
+import java.net.URISyntaxException
+import java.net.URL
+import java.net.UnknownHostException
+import kotlin.math.ceil
+
+/** The message is safe to show: it never contains the share link. */
+class FeedException(message: String) : Exception(message)
+
+/** Tidies a pasted share link, or returns null if it is not an https address. */
+fun cleanLink(text: String): String? = try {
+    val u = URI(text.trim())
+    if (u.scheme.equals("https", true) && !u.host.isNullOrBlank() && u.userInfo == null)
+        "https://${u.authority}${u.path.orEmpty().trimEnd('/')}" else null
+} catch (_: URISyntaxException) { null }
+
+// The feed is third-party: only numbers are kept, and none of its text is ever shown.
+fun parseEntries(body: String): List<Reading> {
+    val a = JSONArray(body)
+    return (0 until a.length()).mapNotNull { i ->
+        val e = a.optJSONObject(i) ?: return@mapNotNull null
+        val t = (e.opt("date") as? Number)?.toLong() ?: return@mapNotNull null
+        val g = (e.opt("sgv") as? Number)?.toDouble() ?: return@mapNotNull null
+        if (e.optString("type") == "sgv" && g > 0 && g.isFinite() && t > 0) Reading(t, g) else null
+    }.sortedBy { it.t }
+}
+
+fun parseBand(body: String): Band? {
+    val t = JSONObject(body).optJSONObject("settings")?.optJSONObject("thresholds") ?: return null
+    val lo = (t.opt("bgTargetBottom") as? Number)?.toDouble() ?: return null
+    val hi = (t.opt("bgTargetTop") as? Number)?.toDouble() ?: return null
+    return if (lo in 1.0..hi) Band(lo, hi) else null
+}
+
+private fun found(o: JSONObject?): Long? =
+    if (o != null && o.optBoolean("found")) (o.opt("treatmentDate") as? Number)?.toLong()?.takeIf { it > 0 } else null
+
+/** The later of the logged sensor change and sensor start. */
+fun parseSensorStart(body: String): Long? {
+    val s = JSONObject(body).optJSONObject("sage") ?: return null
+    return listOfNotNull(found(s.optJSONObject("Sensor Change")), found(s.optJSONObject("Sensor Start"))).maxOrNull()
+}
+
+fun parsePodStart(body: String, key: String): Long? = found(JSONObject(body).optJSONObject(key))
+
+class Feed(private val base: String) {
+    fun readings(since: Long, now: Long): List<Reading> {
+        val count = ceil((now - since) / (5.0 * MIN) * 1.3).toInt() + 20
+        return get("/api/v1/entries.json?count=$count&find%5Bdate%5D%5B%24gte%5D=$since", ::parseEntries)
+    }
+
+    fun band(): Band? = get("/api/v1/status.json", ::parseBand)
+    fun sensorStart(): Long? = get("/api/v2/properties/sage", ::parseSensorStart)
+    fun podStart(): Long? =
+        get("/api/v2/properties/cage") { parsePodStart(it, "cage") }
+            ?: get("/api/v2/properties/iage") { parsePodStart(it, "iage") }
+
+    private fun <T> get(path: String, parse: (String) -> T): T {
+        var c: HttpURLConnection? = null
+        try {
+            c = URL(base + path).openConnection() as HttpURLConnection
+            c.connectTimeout = 10_000
+            c.readTimeout = 25_000 // the feed can take 8 seconds to answer
+            c.setRequestProperty("User-Agent", "glucose-android")
+            val code = c.responseCode
+            if (code != 200) throw FeedException("The feed answered with an error (HTTP $code).")
+            return parse(c.inputStream.bufferedReader().use { it.readText() })
+        } catch (_: UnknownHostException) {
+            throw FeedException("No internet, or the share link is wrong.")
+        } catch (_: SocketTimeoutException) {
+            throw FeedException("The feed took too long to answer.")
+        } catch (_: JSONException) {
+            throw FeedException("The feed sent something this app can't read. Check the share link.")
+        } catch (_: IOException) {
+            throw FeedException("Could not reach the feed.")
+        } finally {
+            c?.disconnect()
+        }
+    }
+}
