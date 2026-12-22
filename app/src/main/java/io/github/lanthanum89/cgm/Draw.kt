@@ -85,7 +85,7 @@ fun drawGraph(
         textSize = 12 * dp
         typeface = Faces.of(look.font, true)
     }
-    val left = if (labels) text.measureText(mmol(band.high)) + 6 * dp else if (panel != null) 6 * dp else 0f
+    val left = if (labels) text.measureText(show(band.high)) + 6 * dp else if (panel != null) 6 * dp else 0f
     val bottom = if (labels) h - 18 * dp else h
     val right = w - 6 * dp
     val lo = 36.0
@@ -101,8 +101,8 @@ fun drawGraph(
     c.drawLine(left, y(HYPO_MGDL), right, y(HYPO_MGDL), stroke(low, dp).apply { pathEffect = DashPathEffect(floatArrayOf(4 * dp, 3 * dp), 0f) })
 
     if (labels) {
-        c.drawText(mmol(band.high), 0f, y(band.high) + 4 * dp, text)
-        c.drawText(mmol(HYPO_MGDL), 0f, y(HYPO_MGDL) + 4 * dp, text)
+        c.drawText(show(band.high), 0f, y(band.high) + 4 * dp, text)
+        c.drawText(show(HYPO_MGDL), 0f, y(HYPO_MGDL) + 4 * dp, text)
         c.drawText("${hours}h ago", left, h - 3 * dp, text)
         text.textAlign = Paint.Align.RIGHT
         c.drawText("now", right, h - 3 * dp, text)

@@ -126,5 +126,13 @@ class ShotsTest {
                 }
             }
         }
+        // The same screen in mg/dL, every card open
+        Store.change { it.copy(units = Units.MGDL, mode = Mode.POSTER, poster = Look.POSTER.copy(cards = Look.POSTER.cards.map { c -> c.copy(open = true) })) }
+        Store.show(demo(126.0, 0.0))
+        ActivityScenario.launch(MainActivity::class.java).use {
+            shot("10-mgdl-1")
+            for (k in 2..5) { shell("input swipe 500 1900 500 500 600"); shot("10-mgdl-$k") }
+        }
+        Store.change { it.copy(units = Units.MMOL) }
     }
 }

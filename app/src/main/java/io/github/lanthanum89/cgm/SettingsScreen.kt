@@ -161,6 +161,12 @@ fun SettingsScreen(s: Settings, onBack: () -> Unit, onLink: (String) -> Unit) {
         CopyPaste(look) { pasted -> edit { it.with(pasted) }; Store.change { it.withFont((if (night) it.night else it.poster).font) } }
         Reset(if (night) "Dark" else "Light") { edit { (if (night) Look.NIGHT else Look.POSTER).copy(font = it.font) } }
 
+        Heading("Units")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Units.entries.forEach { u -> FilterChip(s.units == u, { Store.change { it.copy(units = u) } }, { Text(u.label) }) }
+        }
+        Body("Statistics show the other unit alongside.")
+
         Heading("Nudges")
         Row(
             Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(s.nudges, role = Role.Switch) { on -> Store.change { it.copy(nudges = on) } },

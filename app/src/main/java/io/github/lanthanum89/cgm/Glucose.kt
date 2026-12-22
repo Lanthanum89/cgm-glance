@@ -62,7 +62,7 @@ data class Trend(val arrow: Arrow?, val delta: Double?, val delta15: Double?, va
 
 data class Current(val tier: Tier, val label: String, val reading: Reading?, val trend: Trend, val stale: Boolean, val soon: Int? = null) {
     /** What to show as the big number. An old reading is never shown as if it were current. */
-    val value: String get() = if (stale || reading == null) "--" else mmol(reading.mgdl)
+    val value: String get() = if (stale || reading == null) "--" else show(reading.mgdl)
 }
 
 /** Percentages of readings. below, inRange and above use the site's band, the zones are the fixed consensus ones. */
@@ -75,8 +75,6 @@ data class Stats(
     val hba1cMmol: Int get() = ((hba1c - 2.15) * 10.929).roundToInt()
 }
 
-/** Highest first, matching Stats.zones. */
-val ZONES = listOf("13.9 and over", "10.1 to 13.8", "3.9 to 10.0", "3.0 to 3.8", "Under 3.0")
 const val HYPO_WARN_PCT = 4 // the consensus target is under 4% of readings below 3.9
 const val CV_TARGET = 36.0
 const val ESTIMATE_DAYS = 7
@@ -89,11 +87,32 @@ fun estimateReady(count: Int, days: Int): Boolean = days >= ESTIMATE_DAYS && cou
 
 data class Life(val tier: Tier, val title: String, val value: String, val used: Float?)
 
+enum class Units(val label: String, val spoken: String) {
+    MMOL("mmol/L", "millimoles per litre"), MGDL("mg/dL", "milligrams per decilitre");
+
+    val other: Units get() = if (this == MMOL) MGDL else MMOL
+}
+
+/** The unit readings are shown in. Store sets it from the saved setting; everything is still worked out in mg/dL. */
+@Volatile var units = Units.MMOL
+
 fun mmol(mgdl: Double): String = String.format(Locale.UK, "%.1f", mgdl / MGDL_PER_MMOL)
 
-fun signedMmol(mgdl: Double): String {
-    val s = String.format(Locale.UK, "%.1f", abs(mgdl / MGDL_PER_MMOL))
-    return if (mgdl < 0 && s != "0.0") "-$s" else "+$s"
+/** A reading in the chosen unit: one decimal place in mmol/L, a whole number in mg/dL. */
+fun show(mgdl: Double, u: Units = units): String = if (u == Units.MMOL) mmol(mgdl) else mgdl.roundToInt().toString()
+
+fun signed(mgdl: Double, u: Units = units): String {
+    val s = show(abs(mgdl), u)
+    return if (mgdl < 0 && s.any { it in '1'..'9' }) "-$s" else "+$s"
+}
+
+/** The names of the statistics zones, highest first, with the other unit's figures in brackets. */
+fun zoneNames(u: Units = units): List<String> {
+    val mmol = listOf("13.9 and over", "10.1 to 13.8", "3.9 to 10.0", "3.0 to 3.8", "Under 3.0")
+    val mgdl = listOf("250 and over", "181 to 249", "70 to 180", "54 to 69", "Under 54")
+    val mmolShort = listOf("13.9+", "10.1-13.8", "3.9-10.0", "3.0-3.8", "<3.0")
+    val mgdlShort = listOf("250+", "181-249", "70-180", "54-69", "<54")
+    return if (u == Units.MMOL) mmol.zip(mgdlShort) { a, b -> "$a ($b)" } else mgdl.zip(mmolShort) { a, b -> "$a ($b)" }
 }
 
 fun duration(ms: Long): String {

@@ -38,7 +38,7 @@ statistics. These need more, and stay blank until the link shares it:
 It was made for one setup, and these are fixed in the code, not settings:
 
 - **Dexcom G7 and Omnipod:** the sensor card counts 10 days with 12 hours of grace, the pod card 72 hours with 8 hours of grace.
-- **mmol/L only.**
+- **mmol/L first:** mg/dL can be chosen in Settings, and the statistics card shows the other unit alongside. The limits themselves (3.0, 3.9, 13.9) are fixed.
 - **The UK:** the switch to Dark uses sunset in the middle of England.
 - **A link that needs nothing added:** only the address itself is kept, and anything after a `?` is dropped. A Nightscout site that wants `?token=...` on the end won't work. One that can be read without a token should, because the app reads the standard Nightscout addresses, but that has not been tried.
 

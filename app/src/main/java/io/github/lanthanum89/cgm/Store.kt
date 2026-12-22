@@ -62,6 +62,7 @@ data class Settings(
     val night: Look = Look.NIGHT,
     val recheckAt: Long? = null,
     val nudges: Boolean = true,
+    val units: Units = Units.MMOL,
 ) {
     /** One font for both looks, so a choice made in the day carries on at night. */
     fun withFont(f: Font) = copy(poster = poster.copy(font = f), night = night.copy(font = f))
@@ -98,7 +99,9 @@ object Store {
             night = look("night", Look.NIGHT),
             recheckAt = time("recheck"),
             nudges = prefs.getBoolean("nudges", true),
+            units = Units.entries.find { it.name == prefs.getString("units", null) } ?: Units.MMOL,
         ).let { it.withFont(it.poster.font) }
+        units = _settings.value.units
         _snapshot.value = read()
         // Sensor and pod times used to be markable by hand. They come from the feed only now, so old marks are cleared.
         prefs.edit { remove("sensorMark"); remove("sensorIgnored"); remove("podMark") }
@@ -108,7 +111,9 @@ object Store {
         val before = _settings.value
         _settings.update(f)
         val s = _settings.value
+        units = s.units
         prefs.edit {
+            putString("units", s.units.name)
             putString("link", s.link)
             putString("mode", s.mode.name)
             putString("poster", s.poster.toJson().toString())

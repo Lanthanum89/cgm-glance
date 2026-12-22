@@ -62,7 +62,7 @@ fun widget(context: Context, look: Look, widthDp: Int, heightDp: Int): RemoteVie
     if (c.reading == null) v.setViewVisibility(R.id.age, View.GONE)
     else {
         v.setViewVisibility(R.id.age, View.VISIBLE)
-        v.setChronometer(R.id.age, SystemClock.elapsedRealtime() - (now - c.reading.t), if (c.stale) "last ${mmol(c.reading.mgdl)}, %s ago" else "%s ago", true)
+        v.setChronometer(R.id.age, SystemClock.elapsedRealtime() - (now - c.reading.t), if (c.stale) "last ${show(c.reading.mgdl)}, %s ago" else "%s ago", true)
     }
 
     val wide = widthDp >= 220
@@ -82,7 +82,7 @@ fun widget(context: Context, look: Look, widthDp: Int, heightDp: Int): RemoteVie
     }
     v.setContentDescription(
         android.R.id.background,
-        if (c.stale) c.label else "${c.value} mmol/L, ${c.trend.arrow?.words.orEmpty()}, ${c.label}, at ${clock(c.reading!!.t)}"
+        if (c.stale) c.label else "${c.value} ${units.label}, ${c.trend.arrow?.words.orEmpty()}, ${c.label}, at ${clock(c.reading!!.t)}"
     )
     return v
 }

@@ -213,8 +213,8 @@ object Alerts {
                 Nudge.NO_DATA -> "No readings for ${c.reading?.let { duration(now - it.t) }.orEmpty()}"
             }
             val text =
-                if (n == Nudge.NO_DATA) c.reading?.let { "Last reading ${mmol(it.mgdl)} at ${dayClock(it.t)}" }.orEmpty()
-                else "${c.value} mmol/L, ${c.trend.arrow?.words ?: "no trend yet"}"
+                if (n == Nudge.NO_DATA) c.reading?.let { "Last reading ${show(it.mgdl)} at ${dayClock(it.t)}" }.orEmpty()
+                else "${c.value} ${units.label}, ${c.trend.arrow?.words ?: "no trend yet"}"
             post(context, NUDGE_ID + n.ordinal, message(context, "nudge", title, text, c.value, c.tier))
         }
         val pod = s.podFeed ?: return
@@ -257,10 +257,10 @@ object Alerts {
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
         if (c.stale) {
             b.setContentTitle(c.label).setShowWhen(false)
-            c.reading?.let { b.setContentText("Last reading ${mmol(it.mgdl)} at ${dayClock(it.t)}") }
+            c.reading?.let { b.setContentText("Last reading ${show(it.mgdl)} at ${dayClock(it.t)}") }
         } else {
             b.setContentTitle("${c.value} ${c.trend.arrow?.glyph.orEmpty()}  ${c.label}")
-                .setContentText(listOfNotNull(c.trend.delta?.let { "${signedMmol(it)} mmol/L" }, "at ${clock(c.reading!!.t)}").joinToString(", "))
+                .setContentText(listOfNotNull(c.trend.delta?.let { "${signed(it)} ${units.label}" }, "at ${clock(c.reading!!.t)}").joinToString(", "))
                 .setWhen(c.reading.t).setShowWhen(true).setUsesChronometer(true) // counts up, so its age is always true
         }
         return b.build()
@@ -268,7 +268,7 @@ object Alerts {
 
     fun recheck(context: Context): Notification {
         val c = Store.snapshot.value.current(System.currentTimeMillis())
-        val text = if (c.stale) "15 minutes up. ${c.label}." else "15 minutes up. ${c.value} mmol/L, ${c.trend.arrow?.words ?: "no trend yet"}."
+        val text = if (c.stale) "15 minutes up. ${c.label}." else "15 minutes up. ${c.value} ${units.label}, ${c.trend.arrow?.words ?: "no trend yet"}."
         return message(context, "recheck", "Recheck now", text, "15", c.tier)
     }
 }

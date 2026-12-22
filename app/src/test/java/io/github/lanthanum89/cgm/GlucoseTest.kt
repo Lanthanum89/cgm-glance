@@ -16,8 +16,26 @@ class GlucoseTest {
     @Test fun convertsToMmol() {
         assertEquals("3.9", mmol(70.0))
         assertEquals("10.0", mmol(180.0))
-        assertEquals("+0.0", signedMmol(-0.5))
-        assertEquals("-0.4", signedMmol(-7.5))
+        assertEquals("+0.0", signed(-0.5, Units.MMOL))
+        assertEquals("-0.4", signed(-7.5, Units.MMOL))
+    }
+
+    @Test fun showsEitherUnit() {
+        assertEquals("3.9", show(70.0)) // mmol/L unless the setting says otherwise
+        assertEquals("3.9", show(70.0, Units.MMOL))
+        assertEquals("70", show(70.0, Units.MGDL))
+        assertEquals("126", show(126.4, Units.MGDL))
+        assertEquals("-8", signed(-7.5, Units.MGDL))
+        assertEquals("+12", signed(12.0, Units.MGDL))
+        assertEquals("+0", signed(-0.2, Units.MGDL))
+        assertEquals(Units.MGDL, Units.MMOL.other)
+        assertEquals(Units.MMOL, Units.MGDL.other)
+        // Each zone is named in the chosen unit, with the other unit's figures in brackets, and matches the limits used to count.
+        assertEquals(listOf("13.9 and over (250+)", "10.1 to 13.8 (181-249)", "3.9 to 10.0 (70-180)", "3.0 to 3.8 (54-69)", "Under 3.0 (<54)"), zoneNames(Units.MMOL))
+        assertEquals(listOf("250 and over (13.9+)", "181 to 249 (10.1-13.8)", "70 to 180 (3.9-10.0)", "54 to 69 (3.0-3.8)", "Under 54 (<3.0)"), zoneNames(Units.MGDL))
+        assertEquals("13.9", mmol(VERY_HIGH_MGDL))
+        assertEquals("3.9", mmol(HYPO_MGDL))
+        assertEquals("3.0", mmol(VERY_LOW_MGDL))
     }
 
     @Test fun arrowFollowsDexcomBands() {

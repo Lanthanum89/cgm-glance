@@ -97,18 +97,18 @@ private fun Hero(look: Look, c: Current, now: Long, onSettings: () -> Unit) {
     val ago = c.reading?.let { duration(now - it.t) }
     val sub = when {
         c.reading == null -> ""
-        c.stale -> "Last reading ${mmol(c.reading.mgdl)} at ${dayClock(c.reading.t)}"
-        else -> listOfNotNull(c.trend.delta?.let { "${signedMmol(it)} mmol/L" }, "$ago ago").joinToString(", ")
+        c.stale -> "Last reading ${show(c.reading.mgdl)} at ${dayClock(c.reading.t)}"
+        else -> listOfNotNull(c.trend.delta?.let { "${signed(it)} ${units.label}" }, "$ago ago").joinToString(", ")
     }
     Column(
         Modifier.fillMaxWidth().background(Color(look.backdrop(c.tier)))
             .padding(start = 20.dp, end = 20.dp, bottom = 18.dp)
     ) {
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            Text("mmol/L", color = quiet, fontFamily = look.font(), fontSize = 15.sp)
+            Text(units.label, color = quiet, fontFamily = look.font(), fontSize = 15.sp)
             TextButton(onSettings) { Text("Settings", color = quiet, fontFamily = look.font(), fontSize = 15.sp) }
         }
-        val spoken = if (c.stale) "${c.label}. $sub" else "${c.value} millimoles per litre, ${c.trend.arrow?.words ?: "no trend yet"}. ${c.label}. $sub"
+        val spoken = if (c.stale) "${c.label}. $sub" else "${c.value} ${units.spoken}, ${c.trend.arrow?.words ?: "no trend yet"}. ${c.label}. $sub"
         Column(Modifier.clearAndSetSemantics { contentDescription = spoken }) {
             val labelSize = if (look.poster) 28 else 18
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -193,8 +193,8 @@ private fun Card(
         CardId.RANGE -> "In range today" to (stats(s.readings, s.band, today)?.let { "${it.inRange}%" } ?: "--")
         CardId.SENSOR -> sensorLife.title to sensorLife.value
         CardId.POD -> podLife.title to podLife.value
-        CardId.CHANGE -> "Delta" to (c.trend.delta?.takeIf { !c.stale }?.let(::signedMmol) ?: "--")
-        CardId.STATS -> "Statistics" to (stats(s.readings, s.band, now - DAY)?.let { "average ${mmol(it.meanMgdl)}" } ?: "--")
+        CardId.CHANGE -> "Delta" to (c.trend.delta?.takeIf { !c.stale }?.let { signed(it) } ?: "--")
+        CardId.STATS -> "Statistics" to (stats(s.readings, s.band, now - DAY)?.let { "average ${show(it.meanMgdl)}" } ?: "--")
         CardId.DETAILS -> "Details" to null
     }
     Column(Modifier.fillMaxWidth()) {
@@ -242,8 +242,8 @@ private fun Card(
                     LifeBody(look, podLife, pod, POD_MS, now)
                 }
                 CardId.CHANGE -> {
-                    Fact(look,"5 min", c.trend.delta?.takeIf { !c.stale }?.let(::signedMmol))
-                    Fact(look,"15 min", c.trend.delta15?.takeIf { !c.stale }?.let(::signedMmol))
+                    Fact(look,"5 min", c.trend.delta?.takeIf { !c.stale }?.let { signed(it) })
+                    Fact(look,"15 min", c.trend.delta15?.takeIf { !c.stale }?.let { signed(it) })
                 }
                 CardId.STATS -> StatsCard(look, s, now)
                 CardId.DETAILS -> {
@@ -271,21 +271,21 @@ private fun RangeCard(look: Look, s: Snapshot, now: Long, midnight: Long) {
     Big(look, day?.let { "${it.inRange}%" } ?: "--")
     if (day != null) {
         RangeBar(look, day, Modifier.padding(vertical = 8.dp))
-        Fact(look,"Below ${mmol(s.band.low)}", "${day.below}%")
-        Fact(look,"Above ${mmol(s.band.high)}", "${day.above}%")
+        Fact(look,"Below ${show(s.band.low)}", "${day.below}%")
+        Fact(look,"Above ${show(s.band.high)}", "${day.above}%")
         val coverage = (day.count * 100 / ((now - midnight) / (5 * MIN)).coerceAtLeast(1)).coerceAtMost(100)
         if (coverage < 80) Small(look, "Only $coverage% of today has readings")
     }
     Row(Modifier.fillMaxWidth().padding(top = 14.dp)) {
         Spacer(Modifier.weight(1.3f))
-        listOf("In range", "Under 3.9").forEach {
+        listOf("In range", "Under ${show(HYPO_MGDL)}").forEach {
             Text(it, Modifier.weight(1f), color = look.c(Swatch.MUTED), fontFamily = look.font(), fontSize = 14.sp, textAlign = TextAlign.End)
         }
     }
     RangeRow(look, "Today", day)
     RangeRow(look, "Last night", stats(s.readings, s.band, atHour(midnight, 22, -1), atHour(midnight, 7)))
     RangeRow(look, "Last 7 days", stats(s.readings, s.band, now - 7 * DAY))
-    if (day != null && day.hypo >= HYPO_WARN_PCT) Small(look, "Under 3.9 today is over the 4% target")
+    if (day != null && day.hypo >= HYPO_WARN_PCT) Small(look, "Under ${show(HYPO_MGDL)} today is over the 4% target")
     Small(look, "Last night is 22:00 to 07:00")
 }
 
@@ -298,7 +298,8 @@ private fun StatsCard(look: Look, s: Snapshot, now: Long) {
         }
     }
     val st = stats(s.readings, s.band, now - days * DAY)
-    Fact(look,"Average", st?.let { "${mmol(it.meanMgdl)} mmol/L" })
+    // The other unit sits alongside here and on the zones below, to give a feel for both.
+    Fact(look, "Average", st?.let { "${show(it.meanMgdl)} ${units.label} (${show(it.meanMgdl, units.other)} ${units.other.label})" })
     val ready = st != null && estimateReady(st.count, days)
     Fact(look,"GMI", st?.takeIf { ready }?.let { "%.1f%% (%d mmol/mol)".format(it.gmi, it.gmiMmol) })
     Fact(look,"HbA1c, estimated", st?.takeIf { ready }?.let { "%.1f%% (%d mmol/mol)".format(it.hba1c, it.hba1cMmol) })
@@ -311,7 +312,7 @@ private fun StatsCard(look: Look, s: Snapshot, now: Long) {
         },
     )
     BarRow(look, "Variation (CV)", st?.cv, if ((st?.cv ?: 0.0) > CV_TARGET) Swatch.G_HIGH else Swatch.G_OK)
-    ZONES.forEachIndexed { i, name -> BarRow(look, name, st?.zones?.get(i), when (i) { 2 -> Swatch.G_OK; 0, 1 -> Swatch.G_HIGH; else -> Swatch.G_LOW }) }
+    zoneNames().forEachIndexed { i, name -> BarRow(look, name, st?.zones?.get(i), when (i) { 2 -> Swatch.G_OK; 0, 1 -> Swatch.G_HIGH; else -> Swatch.G_LOW }) }
 }
 
 @Composable
