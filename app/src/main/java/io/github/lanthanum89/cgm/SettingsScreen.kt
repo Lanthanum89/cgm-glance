@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,6 +32,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -120,6 +122,10 @@ fun SettingsScreen(s: Settings, onBack: () -> Unit, onLink: (String) -> Unit) {
             look.size.toFloat(), { v -> edit { it.copy(size = v.toInt()) } }, Modifier.semantics { contentDescription = "Reading size" },
             valueRange = Look.SIZES.first.toFloat()..Look.SIZES.last.toFloat(),
         )
+        Body("Font")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Font.entries.forEach { f -> FilterChip(look.font == f, { edit { it.copy(font = f) } }, { Text(f.title, fontFamily = look.copy(font = f).font()) }) }
+        }
         Body("Graph length")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Look.HOURS.forEach { h -> FilterChip(look.hours == h, { edit { it.copy(hours = h) } }, { Text("$h h") }) }
@@ -155,6 +161,18 @@ fun SettingsScreen(s: Settings, onBack: () -> Unit, onLink: (String) -> Unit) {
         CopyPaste(look) { pasted -> edit { it.with(pasted) } }
         Reset(if (night) "Night clock" else "Poster") { edit { if (night) Look.NIGHT else Look.POSTER } }
 
+        Heading("Nudges")
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(s.nudges, role = Role.Switch) { on -> Store.change { it.copy(nudges = on) } },
+            Arrangement.SpaceBetween, Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Body("Notify me about lows, highs, fast drops and pod changes")
+                Body("A nudge only, not an alarm.")
+            }
+            Switch(s.nudges, null)
+        }
+
         Heading("Feed")
         OutlinedButton({ changingLink = true }) { Text("Change share link") }
     }
@@ -167,6 +185,7 @@ private fun ColourRow(look: Look, sw: Swatch, onChange: (Int) -> Unit) {
     // Poster puts black or white text on its state colours, so those are always readable there.
     val faint = when (sw) {
         Swatch.TEXT, Swatch.MUTED -> contrast(look.color(sw), bg) < 4.5
+        Swatch.G_OK, Swatch.G_HIGH, Swatch.G_LOW -> contrast(look.color(sw), bg) < 3 // shapes, not text
         Swatch.OK, Swatch.WARN, Swatch.LOW -> !look.poster && contrast(look.color(sw), bg) < 4.5
         else -> false
     }

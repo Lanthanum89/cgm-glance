@@ -110,9 +110,49 @@ class GlucoseTest {
         assertEquals(listOf(Reading(10, 90.0), Reading(20, 100.0)), parseEntries(body))
         assertEquals(band, parseBand("""{"settings":{"thresholds":{"bgTargetBottom":80,"bgTargetTop":180}}}"""))
         assertNull(parseBand("{}"))
-        assertEquals(9L, parseSensorStart("""{"sage":{"Sensor Start":{"found":true,"treatmentDate":9},"Sensor Change":{"found":true,"treatmentDate":4}}}"""))
-        assertEquals(4L, parseSensorStart("""{"sage":{"Sensor Start":{"found":false},"Sensor Change":{"found":true,"treatmentDate":4}}}"""))
+        assertEquals(listOf(4L, 9L), parseSensorStarts("""{"sage":{"Sensor Start":{"found":true,"treatmentDate":9},"Sensor Change":{"found":true,"treatmentDate":4}}}"""))
+        assertEquals(listOf(4L), parseSensorStarts("""{"sage":{"Sensor Start":{"found":false},"Sensor Change":{"found":true,"treatmentDate":4}}}"""))
         assertNull(parsePodStart("""{"cage":{"found":false,"treatmentDate":4}}""", "cage"))
+    }
+
+    @Test fun parsesInsulin() {
+        assertEquals(Insulin(1.25, null, 5), parseInsulin("""{"iob":{"iob":1.25,"timestamp":5},"cob":{}}""", 9))
+        assertEquals(Insulin(null, 12.0, 9), parseInsulin("""{"iob":{"iob":"1"},"cob":{"cob":12}}""", 9))
+    }
+
+    @Test fun laterOfFeedAndMarkWins() {
+        assertEquals(Start(9, false), startOf(listOf(4, 9), null))
+        assertEquals(Start(10, true), startOf(listOf(4, 9), 10))
+        assertEquals(Start(9, false), startOf(listOf(4, 9), 8))
+        assertEquals(Start(4, false), startOf(listOf(4, 9), null, 9)) // false start set aside
+        assertNull(startOf(emptyList(), null))
+    }
+
+    @Test fun fullStatistics() {
+        val s = stats(run(50.0, 60.0, 100.0, 200.0, 250.0), band, 0)!!
+        assertEquals(listOf(20.0, 20.0, 20.0, 20.0, 20.0), s.zones)
+        assertEquals(40, s.hypo)
+        assertEquals(0.0, stats(run(100.0, 100.0), band, 0)!!.cv, 0.001)
+        // An average of 5.8 mmol/L, checked against GlucoDataHandler's own figures.
+        val a = stats(run(5.8 * MGDL_PER_MMOL), band, 0)!!
+        assertEquals("5.8 40 5.3 34", "%.1f %d %.1f %d".format(a.gmi, a.gmiMmol, a.hba1c, a.hba1cMmol))
+    }
+
+    @Test fun nudgesFireOnceAndRearmWithAMargin() {
+        fun at(g: Double, fired: Set<Nudge>) = nudges(current(run(g, g, g, g, g), band, now), fired)
+        assertEquals(setOf(Nudge.LOW), at(65.0, emptySet()).first)
+        assertEquals(emptySet<Nudge>(), at(65.0, setOf(Nudge.LOW)).first)
+        assertEquals(setOf(Nudge.LOW), at(72.0, setOf(Nudge.LOW)).second) // hovering on the line
+        assertEquals(emptySet<Nudge>(), at(75.0, setOf(Nudge.LOW)).second)
+        assertEquals(setOf(Nudge.VERY_HIGH), at(250.0, emptySet()).first)
+        val drop = nudges(current(run(200.0, 180.0, 160.0, 140.0, 120.0), band, now), emptySet())
+        assertEquals(setOf(Nudge.LOW_SOON, Nudge.DROPPING), drop.first)
+        val stale = nudges(current(run(60.0, 60.0, 60.0), band, now + HOUR), emptySet())
+        assertEquals(emptySet<Nudge>(), stale.first)
+    }
+
+    @Test fun podStages() {
+        assertEquals(listOf(0, 1, 2, 0), listOf(60, 69, 73, 81).map { podStage(now - it * HOUR, now) })
     }
 
     @Test fun cleansLinks() {

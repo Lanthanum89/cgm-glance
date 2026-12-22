@@ -43,10 +43,22 @@ fun parseBand(body: String): Band? {
 private fun found(o: JSONObject?): Long? =
     if (o != null && o.optBoolean("found")) (o.opt("treatmentDate") as? Number)?.toLong()?.takeIf { it > 0 } else null
 
-/** The later of the logged sensor change and sensor start. */
-fun parseSensorStart(body: String): Long? {
-    val s = JSONObject(body).optJSONObject("sage") ?: return null
-    return listOfNotNull(found(s.optJSONObject("Sensor Change")), found(s.optJSONObject("Sensor Start"))).maxOrNull()
+/** The logged sensor change and sensor start, whichever are there. */
+fun parseSensorStarts(body: String): List<Long> {
+    val s = JSONObject(body).optJSONObject("sage") ?: return emptyList()
+    return listOfNotNull(found(s.optJSONObject("Sensor Change")), found(s.optJSONObject("Sensor Start")))
+}
+
+data class Insulin(val iob: Double?, val cob: Double?, val at: Long)
+
+/** Insulin and carbs on board, as worked out by the server. */
+fun parseInsulin(body: String, now: Long): Insulin {
+    val o = JSONObject(body)
+    val i = o.optJSONObject("iob")
+    return Insulin(
+        (i?.opt("iob") as? Number)?.toDouble(), (o.optJSONObject("cob")?.opt("cob") as? Number)?.toDouble(),
+        (i?.opt("timestamp") as? Number)?.toLong() ?: now,
+    )
 }
 
 fun parsePodStart(body: String, key: String): Long? = found(JSONObject(body).optJSONObject(key))
@@ -58,7 +70,8 @@ class Feed(private val base: String) {
     }
 
     fun band(): Band? = get("/api/v1/status.json", ::parseBand)
-    fun sensorStart(): Long? = get("/api/v2/properties/sage", ::parseSensorStart)
+    fun sensorStarts(): List<Long> = get("/api/v2/properties/sage", ::parseSensorStarts)
+    fun insulin(now: Long): Insulin = get("/api/v2/properties/iob,cob") { parseInsulin(it, now) }
     fun podStart(): Long? =
         get("/api/v2/properties/cage") { parsePodStart(it, "cage") }
             ?: get("/api/v2/properties/iage") { parsePodStart(it, "iage") }

@@ -7,6 +7,8 @@ import android.content.Context
 import android.content.res.Configuration
 import android.os.Bundle
 import android.os.SystemClock
+import android.text.SpannableString
+import android.text.style.TypefaceSpan
 import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
@@ -33,6 +35,9 @@ fun updateWidgets(context: Context) {
     }
 }
 
+/** The widget runs in the launcher, which can only be told a font by name. */
+private fun Look.styled(text: String) = SpannableString(text).apply { setSpan(TypefaceSpan(font.family), 0, length, 0) }
+
 fun widget(context: Context, look: Look, widthDp: Int, heightDp: Int): RemoteViews {
     val s = Store.snapshot.value
     val now = System.currentTimeMillis()
@@ -45,11 +50,11 @@ fun widget(context: Context, look: Look, widthDp: Int, heightDp: Int): RemoteVie
     v.setInt(android.R.id.background, "setBackgroundColor", if (look.poster) tier else look.color(Swatch.BG))
     v.setOnClickPendingIntent(android.R.id.background, Alerts.open(context))
     v.setImageViewBitmap(R.id.icon, bitmap(48, 48) { drawIcon(it, 48f, c.tier == Tier.OK, ink) })
-    v.setTextViewText(R.id.label, c.label)
+    v.setTextViewText(R.id.label, look.styled(c.label))
     v.setTextColor(R.id.label, ink)
-    v.setTextViewText(R.id.value, c.value)
+    v.setTextViewText(R.id.value, look.styled(c.value))
     v.setTextColor(R.id.value, ink)
-    v.setTextViewTextSize(R.id.value, TypedValue.COMPLEX_UNIT_DIP, if (heightDp < 90) 28f else 46f)
+    v.setTextViewTextSize(R.id.value, TypedValue.COMPLEX_UNIT_DIP, if (heightDp < 100) 26f else 44f)
 
     val arrow = c.trend.arrow.takeIf { !c.stale }
     v.setViewVisibility(R.id.arrow, if (arrow == null) View.GONE else View.VISIBLE)

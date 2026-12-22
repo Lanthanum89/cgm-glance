@@ -20,6 +20,7 @@ import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
+import kotlin.math.min
 
 class App : Application() {
     override fun onCreate() {
@@ -32,9 +33,11 @@ class App : Application() {
 data class Snapshot(
     val readings: List<Reading> = emptyList(),
     val band: Band = FALLBACK_BAND,
-    val sensorStart: Long? = null,
-    val podStart: Long? = null,
+    val sensorFeed: List<Long> = emptyList(),
+    val podFeed: Long? = null,
+    val insulin: Insulin? = null,
     val fullAt: Long = 0,
+    val weekAt: Long = 0,
     val detailsAt: Long = 0,
     val fetchedAt: Long = 0,
     val fails: Int = 0,
@@ -53,7 +56,14 @@ data class Settings(
     val poster: Look = Look.POSTER,
     val night: Look = Look.NIGHT,
     val recheckAt: Long? = null,
+    val nudges: Boolean = true,
+    val sensorMark: Long? = null,
+    val sensorIgnored: Long? = null,
+    val podMark: Long? = null,
 ) {
+    fun sensor(s: Snapshot) = startOf(s.sensorFeed, sensorMark, sensorIgnored)
+    fun pod(s: Snapshot) = startOf(listOfNotNull(s.podFeed), podMark)
+
     fun look(dark: Boolean) = when (mode) {
         Mode.AUTO -> if (dark) night else poster
         Mode.POSTER -> poster
@@ -64,6 +74,7 @@ data class Settings(
 /** Everything the app remembers, held on this phone only. */
 object Store {
     private const val TAG = "Glucose"
+    private const val KEEP = 7 * DAY + HOUR
     private lateinit var prefs: SharedPreferences
     private lateinit var file: AtomicFile
     private val fetching = Mutex()
@@ -77,12 +88,14 @@ object Store {
         prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
         file = AtomicFile(File(context.filesDir, "snapshot.json"))
         fun look(key: String, base: Look) = prefs.getString(key, null)?.let(::parseSettings)?.let(base::with) ?: base
+        fun time(key: String) = prefs.getLong(key, 0).takeIf { it > 0 }
         _settings.value = Settings(
             link = prefs.getString("link", null),
             mode = Mode.entries.find { it.name == prefs.getString("mode", null) } ?: Mode.AUTO,
             poster = look("poster", Look.POSTER),
             night = look("night", Look.NIGHT),
-            recheckAt = prefs.getLong("recheck", 0).takeIf { it > 0 },
+            recheckAt = time("recheck"), sensorMark = time("sensorMark"), sensorIgnored = time("sensorIgnored"), podMark = time("podMark"),
+            nudges = prefs.getBoolean("nudges", true),
         )
         _snapshot.value = read()
     }
@@ -97,9 +110,23 @@ object Store {
             putString("poster", s.poster.toJson().toString())
             putString("night", s.night.toJson().toString())
             putLong("recheck", s.recheckAt ?: 0)
+            putLong("sensorMark", s.sensorMark ?: 0)
+            putLong("sensorIgnored", s.sensorIgnored ?: 0)
+            putLong("podMark", s.podMark ?: 0)
+            putBoolean("nudges", s.nudges)
         }
         if (s.link != before.link) show(Snapshot()) // never show one feed's readings under another
     }
+
+    /** Which nudges have fired and not cleared. Kept on disk so a restart doesn't repeat them. */
+    var fired: Set<Nudge>
+        get() = prefs.getStringSet("fired", null).orEmpty().mapNotNull { n -> Nudge.entries.find { it.name == n } }.toSet()
+        set(v) = prefs.edit { putStringSet("fired", v.map { it.name }.toSet()) }
+
+    /** The last pod nudge sent: which pod, and which stage. */
+    var podNudged: Pair<Long, Int>
+        get() = prefs.getLong("podNudgedFor", 0) to prefs.getInt("podNudgedStage", 0)
+        set(v) = prefs.edit { putLong("podNudgedFor", v.first); putInt("podNudgedStage", v.second) }
 
     fun show(s: Snapshot) {
         _snapshot.value = s
@@ -116,12 +143,12 @@ object Store {
             val now = System.currentTimeMillis()
             val old = _snapshot.value
             val full = now - old.fullAt > 3 * HOUR || old.readings.isEmpty()
-            val since = if (full) now - DAY - HOUR else old.readings.last().t - 30 * MIN
+            val since = min(if (full) now - DAY - HOUR else now, (old.readings.lastOrNull()?.t ?: now) - 30 * MIN).coerceAtLeast(now - KEEP)
             val next = try {
                 // A reading dated in the future would never go stale, so it is dropped.
                 val fresh = feed.readings(since, now).filter { it.t <= now + 2 * MIN }
                 old.copy(
-                    readings = merge(old.readings, fresh, now - DAY - HOUR),
+                    readings = merge(old.readings, fresh, now - KEEP),
                     fullAt = if (full) now else old.fullAt,
                     fetchedAt = now, fails = 0, error = null,
                 )
@@ -130,31 +157,40 @@ object Store {
             }
             if (_settings.value.link != link) return@withContext
             show(next)
-            if (next.error == null && now - old.detailsAt > 15 * MIN) {
+            if (next.error == null) {
                 val withDetails = details(feed, next, now)
                 if (_settings.value.link == link) show(withDetails)
             }
         }
     }
 
-    /** Target band, sensor and pod. A failure here keeps the old values and says so, readings carry on. */
+    /** The rest: insulin each time, band, sensor and pod every 15 minutes, 7 days of history once. A failure is shown, and readings carry on. */
     private suspend fun details(feed: Feed, s: Snapshot, now: Long): Snapshot = coroutineScope {
         fun <T> part(f: () -> T) = async(Dispatchers.IO) {
             try { Result.success(f()) } catch (e: FeedException) { Result.failure(e) }
         }
-        val band = part(feed::band)
-        val sensor = part(feed::sensorStart)
-        val pod = part(feed::podStart)
-        val b = band.await()
-        val se = sensor.await()
-        val p = pod.await()
-        val failed = listOfNotNull("target range".takeIf { b.isFailure }, "sensor".takeIf { se.isFailure }, "pod".takeIf { p.isFailure })
+        val due = now - s.detailsAt > 15 * MIN
+        val insulin = part { feed.insulin(now) }
+        val band = if (due) part(feed::band) else null
+        val sensor = if (due) part(feed::sensorStarts) else null
+        val pod = if (due) part(feed::podStart) else null
+        val week = if (s.weekAt == 0L) part { feed.readings(now - KEEP, now) } else null
+        val i = insulin.await()
+        val b = band?.await()
+        val se = sensor?.await()
+        val p = pod?.await()
+        val w = week?.await()
+        val slow = listOfNotNull("target range".takeIf { b?.isFailure == true }, "sensor".takeIf { se?.isFailure == true }, "pod".takeIf { p?.isFailure == true })
+        val failed = slow + listOfNotNull("insulin".takeIf { i.isFailure }, "7 day history".takeIf { w?.isFailure == true })
         s.copy(
-            band = b.getOrNull() ?: s.band,
-            sensorStart = if (se.isSuccess) se.getOrNull() else s.sensorStart,
-            podStart = if (p.isSuccess) p.getOrNull() else s.podStart,
-            detailsAt = if (failed.isEmpty()) now else s.detailsAt,
-            detailsError = if (failed.isEmpty()) null else "Could not update: ${failed.joinToString(", ")}. Showing the last known.",
+            readings = w?.getOrNull()?.let { all -> merge(s.readings, all.filter { it.t <= now + 2 * MIN }, now - KEEP) } ?: s.readings,
+            weekAt = if (w?.isSuccess == true) now else s.weekAt,
+            insulin = i.getOrNull(), // an old figure must never look current, so it goes blank instead
+            band = b?.getOrNull() ?: s.band,
+            sensorFeed = se?.getOrNull() ?: s.sensorFeed,
+            podFeed = if (p?.isSuccess == true) p.getOrNull() else s.podFeed,
+            detailsAt = if (due && slow.isEmpty()) now else s.detailsAt,
+            detailsError = if (failed.isEmpty()) null else "Could not update: ${failed.joinToString(", ")}.",
         )
     }
 
@@ -162,7 +198,7 @@ object Store {
         val o = JSONObject()
             .put("t", JSONArray(s.readings.map { it.t })).put("g", JSONArray(s.readings.map { it.mgdl }))
             .put("low", s.band.low).put("high", s.band.high)
-            .put("sensor", s.sensorStart ?: 0).put("pod", s.podStart ?: 0)
+            .put("sensor", JSONArray(s.sensorFeed)).put("pod", s.podFeed ?: 0).put("week", s.weekAt)
             .put("full", s.fullAt).put("details", s.detailsAt).put("fetched", s.fetchedAt)
         synchronized(file) {
             try {
@@ -188,8 +224,9 @@ object Store {
         Snapshot(
             readings = List(t.length()) { Reading(t.getLong(it), g.getDouble(it)) },
             band = Band(o.getDouble("low"), o.getDouble("high")),
-            sensorStart = o.getLong("sensor").takeIf { it > 0 },
-            podStart = o.getLong("pod").takeIf { it > 0 },
+            sensorFeed = o.getJSONArray("sensor").let { a -> List(a.length()) { a.getLong(it) } },
+            podFeed = o.getLong("pod").takeIf { it > 0 },
+            weekAt = o.getLong("week"),
             fullAt = o.getLong("full"), detailsAt = o.getLong("details"), fetchedAt = o.getLong("fetched"),
         )
     } catch (_: IOException) {

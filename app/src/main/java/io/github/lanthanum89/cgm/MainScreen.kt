@@ -1,7 +1,9 @@
 package io.github.lanthanum89.cgm
 
+import android.graphics.Typeface
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -20,10 +23,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -34,6 +45,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -41,16 +53,18 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.util.Calendar
 
-private val PosterFont = FontFamily(CONDENSED)
+private val families = Font.entries.associateWith { FontFamily(Typeface.create(it.family, Typeface.NORMAL)) }
 
-fun Look.font() = if (poster) PosterFont else FontFamily.Monospace
+fun Look.font() = families.getValue(font)
 fun Look.c(s: Swatch) = Color(color(s))
 
 @Composable
 fun MainScreen(
-    look: Look, s: Snapshot, now: Long, recheckAt: Long?, batteryOk: Boolean, notifyOk: Boolean,
+    look: Look, s: Snapshot, settings: Settings, now: Long, batteryOk: Boolean, notifyOk: Boolean,
     onBattery: () -> Unit, onNotify: () -> Unit, onRefresh: () -> Unit, onSettings: () -> Unit, onRecheck: (Boolean) -> Unit,
+    onToggle: (CardId) -> Unit, onChange: ((Settings) -> Settings) -> Unit,
 ) {
     val c = s.current(now)
     Column(Modifier.fillMaxSize().background(look.c(Swatch.BG)).verticalScroll(rememberScrollState())) {
@@ -60,8 +74,8 @@ fun MainScreen(
             s.detailsError?.let { Notice(look, it, null) {} }
             if (!batteryOk) Notice(look, "Readings may stop updating while the phone sleeps.", "Allow updates", onBattery)
             if (!notifyOk) Notice(look, "Notifications are off, so the reading won't show there.", "Turn on", onNotify)
-            Recheck(look, recheckLeft(recheckAt, now), onRecheck)
-            look.cards.filter { it.on }.forEach { Card(look, it.id, s, c, now) }
+            Recheck(look, recheckLeft(settings.recheckAt, now), onRecheck)
+            look.cards.filter { it.on }.forEach { Card(look, it, s, settings, c, now, { onToggle(it.id) }, onChange) }
             Spacer(Modifier.height(24.dp))
         }
     }
@@ -138,45 +152,92 @@ private fun Recheck(look: Look, left: Int?, onRecheck: (Boolean) -> Unit) {
     }
 }
 
+/** Midnight today, and last night as 22:00 to 07:00. */
+private fun midnight(now: Long) = Calendar.getInstance().apply {
+    timeInMillis = now
+    set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+}.timeInMillis
+
+private fun atHour(midnight: Long, hour: Int, dayOffset: Int = 0) = Calendar.getInstance().apply {
+    timeInMillis = midnight
+    add(Calendar.DAY_OF_YEAR, dayOffset); set(Calendar.HOUR_OF_DAY, hour)
+}.timeInMillis
+
+/** A card with a heading that folds it away. Folded, the heading still shows the main figure. */
 @Composable
-private fun Card(look: Look, id: CardId, s: Snapshot, c: Current, now: Long) {
+private fun Card(
+    look: Look, slot: CardSlot, s: Snapshot, settings: Settings, c: Current, now: Long,
+    onToggle: () -> Unit, onChange: ((Settings) -> Settings) -> Unit,
+) {
+    val today = midnight(now)
+    val sensor = settings.sensor(s)
+    val pod = settings.pod(s)
+    val sensorLife = sensorLife(sensor?.t, now)
+    val podLife = podLife(pod?.t, now)
+    val insulin = s.insulin?.takeIf { now - it.at < STALE_MS && now - s.fetchedAt < STALE_MS }
+    val iob = insulin?.iob?.let { "%.2f U".format(it) }
+    val (title, summary) = when (slot.id) {
+        CardId.GRAPH -> "Last ${look.hours} hours" to null
+        CardId.INSULIN -> "Insulin and carbs" to (iob ?: "--")
+        CardId.RANGE -> "In range today" to (stats(s.readings, s.band, today)?.let { "${it.inRange}%" } ?: "--")
+        CardId.SENSOR -> sensorLife.title to sensorLife.value
+        CardId.POD -> podLife.title to podLife.value
+        CardId.CHANGE -> "Change" to (c.trend.delta?.takeIf { !c.stale }?.let(::signedMmol) ?: "--")
+        CardId.STATS -> "Statistics" to (stats(s.readings, s.band, now - DAY)?.let { "average ${mmol(it.meanMgdl)}" } ?: "--")
+        CardId.DETAILS -> "Details" to null
+    }
     Column(Modifier.fillMaxWidth()) {
         Spacer(Modifier.fillMaxWidth().height(if (look.poster) 3.dp else 1.dp).background(look.c(if (look.poster) Swatch.TEXT else Swatch.TRACK)))
-        Column(Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
-            when (id) {
+        Row(
+            Modifier.fillMaxWidth().clickable(onClickLabel = if (slot.open) "fold" else "unfold", onClick = onToggle).heightIn(min = 48.dp)
+                .semantics { heading(); stateDescription = if (slot.open) "Open" else "Folded" },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                title, Modifier.weight(1f), color = look.c(if (look.poster) Swatch.TEXT else Swatch.MUTED), fontFamily = look.font(),
+                fontWeight = if (look.poster) FontWeight.Bold else FontWeight.Normal, fontSize = if (look.poster) 19.sp else 16.sp,
+            )
+            if (!slot.open && summary != null) Text(summary, Modifier.padding(end = 10.dp), color = look.c(Swatch.TEXT), fontFamily = look.font(), fontSize = 17.sp)
+            Text(if (slot.open) "Hide" else "Show", color = look.c(Swatch.MUTED), fontFamily = look.font(), fontSize = 14.sp)
+        }
+        if (slot.open) Column(Modifier.fillMaxWidth().padding(bottom = 14.dp)) {
+            when (slot.id) {
                 CardId.GRAPH -> {
                     val words = "Graph of the last ${look.hours} hours"
                     Canvas(Modifier.fillMaxWidth().height(190.dp).semantics { contentDescription = words }) {
                         drawIntoCanvas { drawGraph(it.nativeCanvas, size.width, size.height, density, look, s.readings, s.band, now, look.hours) }
                     }
                 }
-                CardId.RANGE -> {
-                    Title(look, "In range, last 24 hours")
-                    val st = stats(s.readings, s.band, now - DAY)
-                    Big(look, st?.let { "${it.inRange}%" } ?: "--")
-                    if (st != null) {
-                        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp).height(12.dp).background(look.c(Swatch.TRACK))) {
-                            listOf(st.below to Swatch.LOW, st.inRange to Swatch.OK, st.above to Swatch.WARN).forEach { (pct, sw) ->
-                                if (pct > 0) Spacer(Modifier.weight(pct.toFloat()).fillMaxHeight().background(look.c(sw)))
-                            }
-                        }
-                        Small(look, "${st.below}% below ${mmol(s.band.low)}, ${st.above}% above ${mmol(s.band.high)}")
-                        val coverage = (st.count * 100 / 288).coerceAtMost(100)
-                        if (coverage < 80) Small(look, "Only $coverage% of the day has readings")
-                    }
+                CardId.INSULIN -> {
+                    Pair(look, "Insulin on board", iob)
+                    Pair(look, "Carbs on board", if (insulin == null) null else insulin.cob?.let { "%.0f g".format(it) } ?: "None logged")
                 }
-                CardId.SENSOR -> LifeCard(look, sensorLife(s.sensorStart, now), s.sensorStart?.let { it + SENSOR_MS }, now)
-                CardId.POD -> LifeCard(look, podLife(s.podStart, now), s.podStart?.let { it + POD_MS }, now)
+                CardId.RANGE -> RangeCard(look, s, now, today)
+                CardId.SENSOR -> {
+                    LifeBody(look, sensorLife, sensor, SENSOR_MS, now)
+                    val feedStart = sensor?.takeIf { !it.byHand && now - it.t < DAY }
+                    // A start logged with no new sensor: set it aside and go back to the one before.
+                    if (feedStart != null) Confirm(look, "Not a new sensor", "Set this sensor start aside?", "The countdown goes back to the sensor before it.", "Set aside") {
+                        onChange { it.copy(sensorIgnored = feedStart.t) }
+                    }
+                    MarkRow(look, "sensor", sensor?.byHand == true || settings.sensorIgnored in s.sensorFeed,
+                        onMark = { t -> onChange { it.copy(sensorMark = t) } },
+                        onUndo = { onChange { it.copy(sensorMark = null, sensorIgnored = null) } })
+                }
+                CardId.POD -> {
+                    LifeBody(look, podLife, pod, POD_MS, now)
+                    MarkRow(look, "pod", pod?.byHand == true, onMark = { t -> onChange { it.copy(podMark = t) } }, onUndo = { onChange { it.copy(podMark = null) } })
+                }
                 CardId.CHANGE -> {
-                    Title(look, "Change")
                     Pair(look, "5 min", c.trend.delta?.takeIf { !c.stale }?.let(::signedMmol))
                     Pair(look, "15 min", c.trend.delta15?.takeIf { !c.stale }?.let(::signedMmol))
                 }
-                CardId.STATS -> {
-                    Title(look, "Last 24 hours")
-                    val st = stats(s.readings, s.band, now - DAY)
-                    Pair(look, "Average", st?.let { mmol(it.meanMgdl) })
-                    Pair(look, "GMI", st?.let { "%.1f%%".format(it.gmi) })
+                CardId.STATS -> StatsCard(look, s, now)
+                CardId.DETAILS -> {
+                    Pair(look, "Last reading", c.reading?.let { dayClock(it.t) })
+                    Pair(look, "Feed last checked", s.fetchedAt.takeIf { it > 0 }?.let(::dayClock))
+                    Pair(look, "Insulin worked out at", s.insulin?.let { dayClock(it.at) })
+                    Pair(look, "Source", "Nocturne")
                 }
             }
         }
@@ -184,8 +245,52 @@ private fun Card(look: Look, id: CardId, s: Snapshot, c: Current, now: Long) {
 }
 
 @Composable
-private fun LifeCard(look: Look, life: Life, end: Long?, now: Long) {
-    Title(look, life.title)
+private fun RangeCard(look: Look, s: Snapshot, now: Long, midnight: Long) {
+    val day = stats(s.readings, s.band, midnight)
+    Big(look, day?.let { "${it.inRange}%" } ?: "--")
+    if (day != null) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp).height(12.dp).background(look.c(Swatch.TRACK))) {
+            listOf(day.below to Swatch.G_LOW, day.inRange to Swatch.G_OK, day.above to Swatch.G_HIGH).forEach { (pct, sw) ->
+                if (pct > 0) Spacer(Modifier.weight(pct.toFloat()).fillMaxHeight().background(look.c(sw)))
+            }
+        }
+        Small(look, "${day.below}% below ${mmol(s.band.low)}, ${day.above}% above ${mmol(s.band.high)}")
+        val coverage = (day.count * 100 / ((now - midnight) / (5 * MIN)).coerceAtLeast(1)).coerceAtMost(100)
+        if (coverage < 80) Small(look, "Only $coverage% of today has readings")
+    }
+    Pair(look, "Under 3.9 today", day?.let { "${it.hypo}%" + if (it.hypo >= HYPO_WARN_PCT) ", over the 4% target" else "" })
+    Pair(look, "Last night, 22:00 to 07:00", stats(s.readings, s.band, atHour(midnight, 22, -1), atHour(midnight, 7))?.let { "${it.inRange}%" })
+    val week = stats(s.readings, s.band, now - 7 * DAY)
+    Pair(look, "Last 7 days", week?.let { "${it.inRange}%" })
+    Pair(look, "Under 3.9, last 7 days", week?.let { "${it.hypo}%" })
+}
+
+@Composable
+private fun StatsCard(look: Look, s: Snapshot, now: Long) {
+    var days by rememberSaveable { mutableStateOf(1) }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(1 to "24 hours", 3 to "3 days", 7 to "7 days").forEach { (d, name) ->
+            FilterChip(days == d, { days = d }, { Text(name, fontFamily = look.font()) })
+        }
+    }
+    val st = stats(s.readings, s.band, now - days * DAY)
+    Pair(look, "Average", st?.let { "${mmol(it.meanMgdl)} mmol/L" })
+    Pair(look, "GMI", st?.let { "%.1f%% (%d mmol/mol)".format(it.gmi, it.gmiMmol) })
+    Pair(look, "HbA1c, estimated", st?.let { "%.1f%% (%d mmol/mol)".format(it.hba1c, it.hba1cMmol) })
+    BarRow(look, "Variation (CV)", st?.cv, if ((st?.cv ?: 0.0) > CV_TARGET) Swatch.G_HIGH else Swatch.G_OK)
+    ZONES.forEachIndexed { i, name -> BarRow(look, name, st?.zones?.get(i), when (i) { 2 -> Swatch.G_OK; 0, 1 -> Swatch.G_HIGH; else -> Swatch.G_LOW }) }
+}
+
+@Composable
+private fun BarRow(look: Look, name: String, pct: Double?, sw: Swatch) = Column(Modifier.fillMaxWidth()) {
+    Pair(look, name, pct?.let { "%.1f%%".format(it) })
+    Row(Modifier.fillMaxWidth().padding(top = 3.dp).height(8.dp).background(look.c(Swatch.TRACK))) {
+        Spacer(Modifier.fillMaxWidth(((pct ?: 0.0) / 100).toFloat().coerceIn(0f, 1f)).fillMaxHeight().background(look.c(sw)))
+    }
+}
+
+@Composable
+private fun LifeBody(look: Look, life: Life, start: Start?, session: Long, now: Long) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (life.tier != Tier.OK) {
             // Drawn in the text colour: on Poster's pale background the amber is too faint for a thin icon.
@@ -197,14 +302,26 @@ private fun LifeCard(look: Look, life: Life, end: Long?, now: Long) {
     if (life.used != null) Row(Modifier.fillMaxWidth().padding(vertical = 8.dp).height(12.dp).background(look.c(Swatch.TRACK))) {
         Spacer(Modifier.fillMaxWidth(life.used).fillMaxHeight().background(Color(look.tier(life.tier))))
     }
-    Small(look, if (end == null) "No change found in the feed" else (if (end > now) "ends " else "ended ") + dayClock(end))
+    val end = start?.let { it.t + session }
+    Small(look, if (end == null) "No change found in the feed" else (if (end > now) "Ends " else "Ended ") + dayClock(end) + if (start.byHand) ", marked by hand" else "")
 }
 
+/** For a change the feed hasn't logged. The later of the feed and the mark wins. */
 @Composable
-private fun Title(look: Look, text: String) = Text(
-    text, Modifier.semantics { heading() }, color = look.c(if (look.poster) Swatch.TEXT else Swatch.MUTED), fontFamily = look.font(),
-    fontWeight = if (look.poster) FontWeight.Bold else FontWeight.Normal, fontSize = if (look.poster) 19.sp else 15.sp,
-)
+private fun MarkRow(look: Look, what: String, canUndo: Boolean, onMark: (Long) -> Unit, onUndo: () -> Unit) =
+    if (canUndo) OutlinedButton(onUndo, Modifier.padding(top = 6.dp)) { Text("Go back to the feed's time", fontFamily = look.font()) }
+    else Confirm(look, "Changed now", "Mark the $what as changed now?", "The countdown restarts from now. This is only on this phone.", "Mark changed") { onMark(System.currentTimeMillis()) }
+
+@Composable
+private fun Confirm(look: Look, button: String, title: String, text: String, action: String, onYes: () -> Unit) {
+    var asking by remember { mutableStateOf(false) }
+    OutlinedButton({ asking = true }, Modifier.padding(top = 6.dp)) { Text(button, fontFamily = look.font()) }
+    if (asking) AlertDialog(
+        onDismissRequest = { asking = false }, title = { Text(title) }, text = { Text(text) },
+        confirmButton = { Button({ asking = false; onYes() }) { Text(action) } },
+        dismissButton = { TextButton({ asking = false }) { Text("Cancel") } },
+    )
+}
 
 @Composable
 private fun Big(look: Look, text: String) =

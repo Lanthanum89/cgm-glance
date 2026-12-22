@@ -10,8 +10,6 @@ on:
         default: true
 permissions:
   contents: write # to publish the APK as a release
-concurrency:
-  group: build
 jobs:
   build:
     runs-on: ubuntu-latest

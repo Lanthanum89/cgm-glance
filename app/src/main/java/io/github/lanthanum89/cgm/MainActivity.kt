@@ -102,7 +102,7 @@ class MainActivity : ComponentActivity() {
                     })
                 }
                 else -> MainScreen(
-                    look, snapshot, now, settings.recheckAt,
+                    look, snapshot, settings, now,
                     batteryOk = batteryOk, notifyOk = notifyOk,
                     onBattery = ::askForBattery,
                     onNotify = {
@@ -118,6 +118,11 @@ class MainActivity : ComponentActivity() {
                         now = System.currentTimeMillis()
                         Alarms.recheck(this)
                     },
+                    onToggle = { id ->
+                        fun Look.flip() = copy(cards = cards.map { if (it.id == id) it.copy(open = !it.open) else it })
+                        Store.change { if (look.poster) it.copy(poster = it.poster.flip()) else it.copy(night = it.night.flip()) }
+                    },
+                    onChange = Store::change,
                 )
             }
         }

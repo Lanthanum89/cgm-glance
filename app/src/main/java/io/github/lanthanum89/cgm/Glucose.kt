@@ -5,6 +5,7 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 // Pure logic, ported from the Stream Deck plugin (plugin.js). No Android imports, so it is unit tested.
 
@@ -46,16 +47,36 @@ enum class Arrow(val degrees: Int, val double: Boolean, val glyph: String, val w
     DOWN_FAST(90, true, "⇊", "falling very fast"),
 }
 
-/** Delta is in mg/dL since the previous reading, delta15 over about 15 minutes. */
-data class Trend(val arrow: Arrow?, val delta: Double?, val delta15: Double?)
+/** Changes in mg/dL: a minute, since the previous reading, and over about 15 minutes. */
+data class Trend(val arrow: Arrow?, val delta: Double?, val delta15: Double?, val rate: Double? = null)
 
-data class Current(val tier: Tier, val label: String, val reading: Reading?, val trend: Trend, val stale: Boolean) {
+data class Current(val tier: Tier, val label: String, val reading: Reading?, val trend: Trend, val stale: Boolean, val soon: Int? = null) {
     /** What to show as the big number. An old reading is never shown as if it were current. */
     val value: String get() = if (stale || reading == null) "--" else mmol(reading.mgdl)
 }
 
-data class Stats(val count: Int, val below: Int, val inRange: Int, val above: Int, val meanMgdl: Double) {
+/** Percentages of readings. below, inRange and above use the site's band, the zones are the fixed consensus ones. */
+data class Stats(
+    val count: Int, val below: Int, val inRange: Int, val above: Int, val hypo: Int, val meanMgdl: Double, val cv: Double, val zones: List<Double>,
+) {
     val gmi: Double get() = 3.31 + 0.02392 * meanMgdl
+    val gmiMmol: Int get() = (12.71 + 4.70587 * meanMgdl / MGDL_PER_MMOL).roundToInt()
+    val hba1c: Double get() = (meanMgdl + 46.7) / 28.7
+    val hba1cMmol: Int get() = ((hba1c - 2.15) * 10.929).roundToInt()
+}
+
+/** Highest first, matching Stats.zones. */
+val ZONES = listOf("13.9 and over", "10.1 to 13.8", "3.9 to 10.0", "3.0 to 3.8", "Under 3.0")
+const val HYPO_WARN_PCT = 4 // the consensus target is under 4% of readings below 3.9
+const val CV_TARGET = 36.0
+
+/** When a sensor or pod went on, and whether that came from the feed or was marked by hand. */
+data class Start(val t: Long, val byHand: Boolean)
+
+/** The later of the feed and a mark made by hand wins. A feed time set aside as a false start is skipped. */
+fun startOf(feed: List<Long>, mark: Long?, ignored: Long? = null): Start? {
+    val f = feed.filter { it != ignored }.maxOrNull()
+    return if (mark != null && (f == null || mark > f)) Start(mark, true) else f?.let { Start(it, false) }
 }
 
 data class Life(val tier: Tier, val title: String, val value: String, val used: Float?)
@@ -94,7 +115,7 @@ fun trend(list: List<Reading>): Trend {
         }
     }
     val quarter = list.lastOrNull { last.t - it.t in 14 * MIN..17 * MIN }
-    return Trend(arrow, prev?.let { last.mgdl - it.mgdl }, quarter?.let { last.mgdl - it.mgdl })
+    return Trend(arrow, prev?.let { last.mgdl - it.mgdl }, quarter?.let { last.mgdl - it.mgdl }, rate)
 }
 
 /** Least-squares slope over the last 20 minutes, mg/dL a minute. */
@@ -138,17 +159,52 @@ fun current(list: List<Reading>, band: Band, now: Long): Current {
         g > band.high -> Tier.WARN to "High"
         else -> Tier.OK to "In range"
     }
-    return Current(tier, label, last, tr, false)
+    return Current(tier, label, last, tr, false, soon)
 }
 
 /** Null when there is nothing to count, so an empty day never shows as 0%. */
-fun stats(list: List<Reading>, band: Band, from: Long): Stats? {
-    val xs = list.filter { it.t >= from }
+fun stats(list: List<Reading>, band: Band, from: Long, to: Long = Long.MAX_VALUE): Stats? {
+    val xs = list.filter { it.t in from..to }
     if (xs.isEmpty()) return null
     fun pct(n: Int) = (n * 100.0 / xs.size).roundToInt()
     val below = pct(xs.count { it.mgdl < band.low })
     val above = pct(xs.count { it.mgdl > band.high })
-    return Stats(xs.size, below, 100 - below - above, above, xs.map { it.mgdl }.average())
+    val mean = xs.map { it.mgdl }.average()
+    val sd = sqrt(xs.map { (it.mgdl - mean) * (it.mgdl - mean) }.average())
+    val zones = IntArray(5)
+    for (x in xs) zones[when {
+        x.mgdl >= VERY_HIGH_MGDL -> 0
+        x.mgdl > 180 -> 1
+        x.mgdl >= HYPO_MGDL -> 2
+        x.mgdl >= 54 -> 3
+        else -> 4
+    }]++
+    return Stats(xs.size, below, 100 - below - above, above, pct(xs.count { it.mgdl < HYPO_MGDL }), mean, sd / mean * 100, zones.map { it * 100.0 / xs.size })
+}
+
+/** Gentle notifications. Each fires once when its condition starts, and is ready again only once that has clearly ended. */
+enum class Nudge { LOW, VERY_HIGH, LOW_SOON, DROPPING }
+
+/** Returns what to say now, and which have fired and not yet cleared. */
+fun nudges(c: Current, fired: Set<Nudge>): Pair<Set<Nudge>, Set<Nudge>> {
+    val g = c.reading?.mgdl
+    if (c.stale || g == null) return emptySet<Nudge>() to fired
+    val rate = c.trend.rate
+    val on = mapOf(
+        Nudge.LOW to (g < HYPO_MGDL), Nudge.VERY_HIGH to (g >= VERY_HIGH_MGDL),
+        Nudge.LOW_SOON to (c.soon != null), Nudge.DROPPING to (rate != null && rate < -3),
+    ).filterValues { it }.keys
+    val clear = mapOf(
+        Nudge.LOW to (g >= HYPO_MGDL + 5), Nudge.VERY_HIGH to (g < VERY_HIGH_MGDL - 10),
+        Nudge.LOW_SOON to (c.soon == null && g >= HYPO_MGDL), Nudge.DROPPING to (rate == null || rate > -2),
+    ).filterValues { it }.keys
+    return (on - fired) to ((fired - clear) + on)
+}
+
+/** 1 in the pod's last 4 hours, 2 once it has ended and is in its grace period, otherwise 0. */
+fun podStage(start: Long, now: Long): Int {
+    val left = start + POD_MS - now
+    return if (left <= -POD_GRACE_MS) 0 else if (left <= 0) 2 else if (left <= 4 * HOUR) 1 else 0
 }
 
 fun sensorLife(start: Long?, now: Long) = life("sensor", start, now, SENSOR_MS, SENSOR_GRACE_MS, SENSOR_WARN_MS)

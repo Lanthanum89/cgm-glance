@@ -81,6 +81,7 @@ class GlucoseService : Service() {
             job = scope.launch {
                 try {
                     Store.refresh()
+                    Alerts.nudge(this@GlucoseService)
                 } finally {
                     paint() // also when nothing new came in, so an old reading turns to "No data" on time
                     Alarms.next(this@GlucoseService)
@@ -178,10 +179,13 @@ class RecheckReceiver : BroadcastReceiver() {
 object Alerts {
     const val READING_ID = 1
     const val RECHECK_ID = 2
+    private const val POD_ID = 3
+    private const val NUDGE_ID = 10
 
     fun channels(context: Context) {
         val m = context.getSystemService(NotificationManager::class.java)
         m.createNotificationChannel(NotificationChannel("reading", "Current reading", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
+        m.createNotificationChannel(NotificationChannel("nudge", "Low, high and pod nudges", NotificationManager.IMPORTANCE_HIGH))
         m.createNotificationChannel(NotificationChannel("recheck", "Recheck reminder", NotificationManager.IMPORTANCE_HIGH))
     }
 
@@ -191,6 +195,47 @@ object Alerts {
         ) return // the main screen says notifications are off
         NotificationManagerCompat.from(context).notify(id, n)
     }
+
+    /** A nudge only, the same ones the Stream Deck sends. Dexcom and the paired phone stay the real alarm. */
+    fun nudge(context: Context) {
+        val s = Store.snapshot.value
+        val settings = Store.settings.value
+        val now = System.currentTimeMillis()
+        val c = s.current(now)
+        val (fire, fired) = nudges(c, Store.fired)
+        for (n in Store.fired - fired) NotificationManagerCompat.from(context).cancel(NUDGE_ID + n.ordinal)
+        Store.fired = fired
+        if (settings.nudges) for (n in fire) {
+            // Low already says it all, so the others don't pile on at the same moment.
+            if (n != Nudge.LOW && Nudge.LOW in fire) continue
+            val title = when (n) {
+                Nudge.LOW -> "Low"
+                Nudge.VERY_HIGH -> "Very high"
+                Nudge.LOW_SOON -> "Low in about ${c.soon} min"
+                Nudge.DROPPING -> "Dropping fast"
+            }
+            post(context, NUDGE_ID + n.ordinal, message(context, "nudge", title, "${c.value} mmol/L, ${c.trend.arrow?.words ?: "no trend yet"}", c.value))
+        }
+        val pod = settings.pod(s) ?: return
+        val stage = podStage(pod.t, now)
+        val (lastPod, lastStage) = Store.podNudged
+        if (stage == 0 || (lastPod == pod.t && lastStage >= stage)) return
+        Store.podNudged = pod.t to stage
+        val left = pod.t + POD_MS - now
+        if (settings.nudges) post(
+            context, POD_ID,
+            if (stage == 1) message(context, "nudge", "Pod change due", "In ${duration(left)}, at ${dayClock(pod.t + POD_MS)}", "Pod")
+            else message(context, "nudge", "Pod has ended", "${duration(left + POD_GRACE_MS)} of grace left", "Pod")
+        )
+    }
+
+    private fun message(context: Context, channel: String, title: String, text: String, icon: String) =
+        NotificationCompat.Builder(context, channel)
+            .setSmallIcon(IconCompat.createWithBitmap(valueIcon(icon)))
+            .setContentTitle(title).setContentText(text)
+            .setContentIntent(open(context)).setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH).setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .build()
 
     fun open(context: Context): PendingIntent = PendingIntent.getActivity(
         context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
@@ -216,12 +261,7 @@ object Alerts {
 
     fun recheck(context: Context): Notification {
         val c = Store.snapshot.value.current(System.currentTimeMillis())
-        return NotificationCompat.Builder(context, "recheck")
-            .setSmallIcon(IconCompat.createWithBitmap(valueIcon("15")))
-            .setContentTitle("Recheck now")
-            .setContentText(if (c.stale) "15 minutes up. ${c.label}." else "15 minutes up. ${c.value} mmol/L, ${c.trend.arrow?.words ?: "no trend yet"}.")
-            .setContentIntent(open(context)).setAutoCancel(true)
-            .setPriority(NotificationCompat.PRIORITY_HIGH).setCategory(NotificationCompat.CATEGORY_REMINDER)
-            .build()
+        val text = if (c.stale) "15 minutes up. ${c.label}." else "15 minutes up. ${c.value} mmol/L, ${c.trend.arrow?.words ?: "no trend yet"}."
+        return message(context, "recheck", "Recheck now", text, "15")
     }
 }

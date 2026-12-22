@@ -19,6 +19,8 @@ class ShotsTest {
     private val context = inst.targetContext
     private val dir = File(context.filesDir, "shots").apply { mkdirs() }
 
+    private fun shell(cmd: String) = android.os.ParcelFileDescriptor.AutoCloseInputStream(inst.uiAutomation.executeShellCommand(cmd)).use { it.readBytes() }
+
     private fun shot(name: String) {
         Thread.sleep(1500)
         inst.waitForIdleSync()
@@ -34,7 +36,7 @@ class ShotsTest {
             val w = ((24 - back) / 14.0).coerceIn(0.0, 1.0)
             Reading(now - age - back * 5 * MIN, wave * (1 - w) + tail * w)
         }
-        return Snapshot(list, Band(79.0, 180.0), now - 4 * DAY, now - 65 * HOUR, now, now, now)
+        return Snapshot(list, Band(79.0, 180.0), listOf(now - 4 * DAY), now - 65 * HOUR, Insulin(1.25, null, now), now, now, now, now)
     }
 
     @Test fun shots() {
@@ -48,6 +50,7 @@ class ShotsTest {
                 Store.change { it.copy(mode = mode) }
                 for ((name, s) in states) {
                     Store.show(s)
+                    Thread.sleep(1000)
                     shot("02-${mode.name.lowercase()}-$name")
                 }
             }
@@ -58,9 +61,9 @@ class ShotsTest {
             assertTrue("fetch error not shown", Store.snapshot.value.error != null)
             val up = context.getSystemService(NotificationManager::class.java).activeNotifications.map { it.id }
             assertTrue("no reading notification", Alerts.READING_ID in up)
-            inst.uiAutomation.executeShellCommand("cmd statusbar expand-notifications").close()
+            shell("cmd statusbar expand-notifications")
             shot("04-notification")
-            inst.uiAutomation.executeShellCommand("cmd statusbar collapse").close()
+            shell("cmd statusbar collapse")
 
             a.onActivity { act ->
                 val d = act.resources.displayMetrics.density
@@ -77,21 +80,23 @@ class ShotsTest {
             }
             shot("05-widgets")
         }
-        // The settings screen, on its own launch
-        Store.change { it.copy(mode = Mode.POSTER, recheckAt = System.currentTimeMillis()) }
-        Store.show(demo(61.0, 0.0))
+        // Every card open, in another font, then the settings screen
+        for (mode in listOf(Mode.POSTER, Mode.NIGHT)) {
+            fun Look.all(f: Font) = copy(font = f, cards = cards.map { it.copy(open = true) })
+            Store.change { it.copy(mode = mode, recheckAt = System.currentTimeMillis(), podMark = System.currentTimeMillis(), poster = it.poster.all(Font.SERIF), night = it.night.all(Font.TYPEWRITER)) }
+            Store.show(demo(61.0, 0.0))
+            ActivityScenario.launch(MainActivity::class.java).use {
+                val n = mode.name.lowercase()
+                shot("06-$n-cards-1")
+                for (k in 2..4) { shell("input swipe 500 1900 500 500 600"); shot("06-$n-cards-$k") }
+            }
+        }
+        Store.change { it.copy(poster = Look.POSTER, night = Look.NIGHT) }
         ActivityScenario.launch(MainActivity::class.java).use {
-            shot("06-recheck")
-            val root = inst.uiAutomation.rootInActiveWindow
-            val b = root.findAccessibilityNodeInfosByText("Settings").first()
-            var n = b
-            while (!n.isClickable) n = n.parent
-            n.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)
-            shot("07-settings")
-            inst.uiAutomation.executeShellCommand("input swipe 500 1800 500 300 300").close()
-            shot("08-settings-more")
-            inst.uiAutomation.executeShellCommand("input swipe 500 1800 500 300 300").close()
-            shot("09-settings-end")
+            shot("07-folded")
+            shell("input tap 960 190") // Settings, top right
+            shot("08-settings-1")
+            for (k in 2..4) { shell("input swipe 500 1900 500 500 600"); shot("08-settings-$k") }
         }
     }
 }

@@ -7,7 +7,7 @@ import org.junit.Test
 
 class LookTest {
     @Test fun survivesSaving() {
-        val l = Look.NIGHT.copy(size = 90, hours = 12, dots = false, cards = Look.NIGHT.cards.reversed().map { it.copy(on = false) })
+        val l = Look.NIGHT.copy(size = 90, hours = 12, dots = false, font = Font.SERIF, cards = Look.NIGHT.cards.reversed().map { it.copy(on = false, open = !it.open) })
         assertEquals(l, Look.NIGHT.with(parseSettings(l.toJson().toString())!!))
     }
 
@@ -28,6 +28,7 @@ class LookTest {
             val bg = l.color(Swatch.BG)
             assertTrue(contrast(l.color(Swatch.TEXT), bg) >= 4.5)
             assertTrue(contrast(l.color(Swatch.MUTED), bg) >= 4.5)
+            for (g in listOf(Swatch.G_OK, Swatch.G_HIGH, Swatch.G_LOW)) assertTrue(contrast(l.color(g), bg) >= 3)
             for (t in Tier.entries) assertTrue(contrast(l.tier(t), if (l.poster) inkOn(l.tier(t)) else bg) >= 4.5)
         }
     }

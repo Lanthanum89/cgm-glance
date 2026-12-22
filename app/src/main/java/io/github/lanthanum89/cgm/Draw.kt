@@ -58,10 +58,10 @@ fun drawGraph(c: Canvas, w: Float, h: Float, dp: Float, look: Look, list: List<R
     val hi = max(216.0, (xs.maxOfOrNull { it.mgdl } ?: 0.0) + 18)
     fun x(t: Long) = left + (t - from).toFloat() / (now - from) * (right - left)
     fun y(g: Double) = (6 * dp + (hi - max(g, lo)) / (hi - lo) * (bottom - 12 * dp)).toFloat()
-    val low = ink ?: look.color(Swatch.LOW)
+    val low = ink ?: look.color(Swatch.G_LOW)
 
     val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    fill.color = ink ?: look.color(Swatch.OK)
+    fill.color = ink ?: look.color(Swatch.G_BAND)
     fill.alpha = 38
     c.drawRect(left, y(band.high), right, y(band.low), fill)
     c.drawLine(left, y(HYPO_MGDL), right, y(HYPO_MGDL), stroke(low, dp).apply { pathEffect = DashPathEffect(floatArrayOf(4 * dp, 3 * dp), 0f) })
@@ -70,7 +70,7 @@ fun drawGraph(c: Canvas, w: Float, h: Float, dp: Float, look: Look, list: List<R
         val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = look.color(Swatch.MUTED)
             textSize = 11 * dp
-            typeface = if (look.poster) CONDENSED else Typeface.MONOSPACE
+            typeface = Typeface.create(look.font.family, Typeface.NORMAL)
         }
         c.drawText(mmol(band.high), 0f, y(band.high) + 4 * dp, text)
         c.drawText(mmol(HYPO_MGDL), 0f, y(HYPO_MGDL) + 4 * dp, text)
@@ -80,17 +80,12 @@ fun drawGraph(c: Canvas, w: Float, h: Float, dp: Float, look: Look, list: List<R
     }
 
     val main = ink ?: look.color(Swatch.TEXT)
+    val line = ink ?: look.color(Swatch.G_OK)
     val dot = Paint(Paint.ANTI_ALIAS_FLAG)
     if (look.dots) {
         val r = dp * when { hours > 12 -> 1.2f; hours > 3 -> 1.9f; else -> 2.8f }
         for (e in xs) {
-            dot.color = ink ?: look.tier(
-                when {
-                    e.mgdl < HYPO_MGDL || e.mgdl >= VERY_HIGH_MGDL -> Tier.URGENT
-                    e.mgdl < band.low || e.mgdl > band.high -> Tier.WARN
-                    else -> Tier.OK
-                }
-            )
+            dot.color = ink ?: look.color(if (e.mgdl < band.low) Swatch.G_LOW else if (e.mgdl > band.high) Swatch.G_HIGH else Swatch.G_OK)
             c.drawCircle(x(e.t), y(e.mgdl), r, dot)
         }
     } else {
@@ -98,12 +93,12 @@ fun drawGraph(c: Canvas, w: Float, h: Float, dp: Float, look: Look, list: List<R
         xs.forEachIndexed { i, e ->
             if (i > 0 && e.t - xs[i - 1].t <= 12 * MIN) path.lineTo(x(e.t), y(e.mgdl)) else path.moveTo(x(e.t), y(e.mgdl))
         }
-        c.drawPath(path, stroke(main, 2.2f * dp))
+        c.drawPath(path, stroke(line, 2.2f * dp))
     }
     xs.lastOrNull()?.let { dot.color = main; c.drawCircle(x(it.t), y(it.mgdl), 4.5f * dp, dot) }
 }
 
-val CONDENSED: Typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
+private val CONDENSED: Typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
 
 fun bitmap(w: Int, h: Int, draw: (Canvas) -> Unit): Bitmap = createBitmap(w, h).also { draw(Canvas(it)) }
 

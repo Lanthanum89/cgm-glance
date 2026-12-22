@@ -8,10 +8,17 @@ import kotlin.math.min
 import kotlin.math.pow
 
 enum class CardId(val title: String) {
-    GRAPH("Graph"), RANGE("Time in range"), SENSOR("Sensor"), POD("Pod"), CHANGE("Change"), STATS("Average and GMI")
+    GRAPH("Graph"), INSULIN("Insulin and carbs"), RANGE("Time in range"), SENSOR("Sensor"), POD("Pod"),
+    CHANGE("Change"), STATS("Statistics"), DETAILS("Details")
 }
 
-data class CardSlot(val id: CardId, val on: Boolean)
+data class CardSlot(val id: CardId, val on: Boolean, val open: Boolean = id != CardId.STATS && id != CardId.DETAILS)
+
+/** Fonts every Android phone has, so the widget can use them too. PHONE follows the font set in the phone's own settings. */
+enum class Font(val title: String, val family: String) {
+    CONDENSED("Condensed", "sans-serif-condensed"), PHONE("Phone's own", "sans-serif"), LIGHT("Light", "sans-serif-light"),
+    SERIF("Serif", "serif"), MONO("Mono", "monospace"), TYPEWRITER("Typewriter", "serif-monospace"), HANDWRITTEN("Handwritten", "casual"),
+}
 
 enum class Mode(val title: String) {
     AUTO("Poster by day, Night clock in dark mode"), POSTER("Always Poster"), NIGHT("Always Night clock")
@@ -20,6 +27,7 @@ enum class Mode(val title: String) {
 enum class Swatch(val key: String, val title: String) {
     BG("bg", "Background"), TEXT("text", "Text"), MUTED("muted", "Quiet text"), TRACK("track", "Lines"),
     OK("ok", "In range"), WARN("warn", "Out of range"), LOW("low", "Low and very high"),
+    G_OK("gok", "Graph, in range"), G_HIGH("ghigh", "Graph, above range"), G_LOW("glow", "Graph, below range"), G_BAND("gband", "Graph, target band"),
 }
 
 /** Everything about a look that can be changed. The JSON matches what the mockup page copies. */
@@ -29,6 +37,7 @@ data class Look(
     val size: Int,
     val hours: Int,
     val dots: Boolean,
+    val font: Font,
     val cards: List<CardSlot>,
 ) {
     fun color(s: Swatch) = colors.getValue(s)
@@ -37,8 +46,8 @@ data class Look(
     fun toJson() = JSONObject().apply {
         put("look", if (poster) "poster" else "night")
         colors.forEach { (k, v) -> put(k.key, hex(v)) }
-        put("size", size).put("hours", hours).put("graph", if (dots) "dots" else "line")
-        put("cards", JSONArray(cards.map { JSONObject().put("id", it.id.name.lowercase()).put("on", it.on) }))
+        put("size", size).put("hours", hours).put("graph", if (dots) "dots" else "line").put("font", font.name.lowercase())
+        put("cards", JSONArray(cards.map { JSONObject().put("id", it.id.name.lowercase()).put("on", it.on).put("open", it.open) }))
     }
 
     /** Applies settings on top of this look. Anything missing or out of bounds keeps its current value. */
@@ -48,7 +57,10 @@ data class Look(
             for (i in 0 until a.length()) {
                 val c = a.optJSONObject(i) ?: continue
                 val id = CardId.entries.find { it.name.equals(c.optString("id"), true) } ?: continue
-                if (picked.none { it.id == id }) picked += CardSlot(id, c.optBoolean("on", true))
+                if (picked.none { it.id == id }) {
+                    val was = cards.first { it.id == id }
+                    picked += CardSlot(id, c.optBoolean("on", true), c.optBoolean("open", was.open))
+                }
             }
         }
         return copy(
@@ -56,6 +68,7 @@ data class Look(
             size = o.optInt("size", size).coerceIn(SIZES),
             hours = o.optInt("hours", hours).takeIf { it in HOURS } ?: hours,
             dots = when (o.optString("graph")) { "dots" -> true; "line" -> false; else -> dots },
+            font = Font.entries.find { it.name.equals(o.optString("font"), true) } ?: font,
             cards = picked + cards.filter { c -> picked.none { it.id == c.id } },
         )
     }
@@ -64,11 +77,17 @@ data class Look(
         val HOURS = listOf(3, 6, 12, 24)
         val SIZES = 64..160
         private val ALL = CardId.entries.map { CardSlot(it, true) }
-        private fun make(poster: Boolean, size: Int, hours: Int, vararg hex: String) =
-            Look(poster, Swatch.entries.zip(hex.map { parseHex(it)!! }).toMap(), size, hours, true, ALL)
+        private fun make(poster: Boolean, size: Int, hours: Int, font: Font, vararg hex: String) =
+            Look(poster, Swatch.entries.zip(hex.map { parseHex(it)!! }).toMap(), size, hours, true, font, ALL)
 
-        val POSTER = make(true, 150, 3, "#fffdf7", "#141414", "#5b5850", "#d8d4c8", "#8fd6a8", "#ffbf2e", "#d3173a")
-        val NIGHT = make(false, 112, 6, "#000000", "#d9d4c7", "#958f82", "#33312c", "#d9d4c7", "#f0a93b", "#ff6259")
+        val POSTER = make(
+            true, 150, 3, Font.CONDENSED, "#fffdf7", "#141414", "#5b5850", "#d8d4c8", "#8fd6a8", "#ffbf2e", "#d3173a",
+            "#0b6e75", "#c65d00", "#d3173a", "#8fd6a8",
+        )
+        val NIGHT = make(
+            false, 112, 6, Font.MONO, "#000000", "#d9d4c7", "#958f82", "#33312c", "#d9d4c7", "#f0a93b", "#ff6259",
+            "#6fc7c1", "#f0a93b", "#ff6259", "#6fc7c1",
+        )
     }
 }
 
