@@ -7,7 +7,7 @@ It is a display and a nudge only, not a medical device, and never a basis for tr
 
 | Light | Dark | Graph | Time in range |
 |---|---|---|---|
-| <img src="docs/light.png" width="160" alt="Light look: 7.0 mmol/L in range on green, with a graph below"> | <img src="docs/dark.png" width="160" alt="Dark look: 7.0 mmol/L in pale digits on a dark green tint, with a graph below"> | <img src="docs/graph.png" width="160" alt="The graph zoomed in to three hours, with one reading marked and its value and time written underneath"> | <img src="docs/range.png" width="160" alt="Time in range card: a bar, then today, last night and the last 7 days, with the figures that miss the target in red"> |
+| <img src="docs/light.png" width="160" alt="Light look: 7.0 mmol/L in range on green, with a graph below"> | <img src="docs/dark.png" width="160" alt="Dark look: 7.0 mmol/L in pale digits on a dark green tint, with a graph below"> | <img src="docs/graph.png" width="160" alt="Twelve hours of dots in teal, amber and red, with one reading marked and its value and time written underneath"> | <img src="docs/range.png" width="160" alt="Time in range card: a bar, then today, last night and the last 7 days, with the figures that miss the target in red"> |
 
 | mg/dL | Statistics | Widget |
 |---|---|---|
