@@ -186,7 +186,7 @@ private fun Card(
     val podLife = podLife(pod, now)
     val insulin = s.insulin?.takeIf { now - it.at < STALE_MS && now - s.fetchedAt < STALE_MS }
     val iob = insulin?.iob?.let { "%.2f U".format(it) }
-    val bolus = s.doses?.bolus?.let { "%.2f U, %s".format(it.amount, recentClock(it.t, now)) }
+    val bolus = s.doses?.bolus?.let { "%.2f U at %s".format(it.amount, recentClock(it.t, now)) } // only for the folded card
     val (title, summary) = when (slot.id) {
         CardId.GRAPH -> "Last ${look.hours} hours" to null
         CardId.INSULIN -> "Insulin and carbs" to (iob ?: bolus ?: "--")
@@ -228,10 +228,11 @@ private fun Card(
                         Fact(look, "Insulin on board", iob)
                         Fact(look, "Carbs on board", insulin?.cob?.let { "%.0f g".format(it) } ?: "None logged".takeIf { insulin?.iob != null })
                     }
-                    Fact(look, "Last bolus", bolus)
-                    Fact(look, "Last carbs", s.doses?.carbs?.let { "%.0f g, %s".format(it.amount, recentClock(it.t, now)) })
-                    if (s.doses != null) Small(look, "Last bolus and carbs are from the feed's log, which can be some hours behind.")
-                    if (bare) Small(look, "Insulin and carbs on board aren't in the feed. Check what the share link shares in Nocturne.")
+                    // The time goes with the name and the amount stands alone, so the figures line up like every other card's.
+                    val b = s.doses?.bolus
+                    val carbs = s.doses?.carbs
+                    Fact(look, b?.let { "Bolus at ${recentClock(it.t, now)}" } ?: "Last bolus", b?.let { "%.2f U".format(it.amount) })
+                    Fact(look, carbs?.let { "Carbs at ${recentClock(it.t, now)}" } ?: "Last carbs", carbs?.let { "%.0f g".format(it.amount) })
                 }
                 CardId.RANGE -> RangeCard(look, s, now, today)
                 CardId.SENSOR -> {
