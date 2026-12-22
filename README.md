@@ -15,7 +15,7 @@ The readings in these pictures are made up.
 
 - **Reading at a glance:** value, trend arrow, delta, and how old the reading is. After 15 minutes it says "No data" instead of showing an old value as current.
 - **Two looks:** Poster by day and Night clock from sunset to sunrise, or one of them all the time. Sunset is worked out for the middle of England, so no location permission is needed.
-- **Cards you can fold, hide and drag into order:** graph, insulin and carbs on board, time in range, sensor life, pod life, delta, and statistics (average, GMI, estimated HbA1c, variation and time in each zone).
+- **Cards you can fold, hide and drag into order:** graph, insulin and carbs on board, time in range, sensor life, pod life, delta, and statistics (average, variation and time in each zone, with GMI and estimated HbA1c on the 7 days view).
 - **Make it your own:** one of seven fonts, reading size, graph length and style, and every colour. A look can be copied and pasted as text.
 - **Nudges:** low, low soon, dropping fast, very high, no readings for 30 minutes, and pod changes. They can be turned off.
 - **Recheck timer:** a reminder 15 minutes after treating.

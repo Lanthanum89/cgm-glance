@@ -78,6 +78,13 @@ data class Stats(
 val ZONES = listOf("13.9 and over", "10.1 to 13.8", "3.9 to 10.0", "3.0 to 3.8", "Under 3.0")
 const val HYPO_WARN_PCT = 4 // the consensus target is under 4% of readings below 3.9
 const val CV_TARGET = 36.0
+const val ESTIMATE_DAYS = 7
+
+/**
+ * GMI and estimated HbA1c describe weeks, not a day, so a good or bad afternoon must not show as one.
+ * They are worth showing only for the full 7 days this app keeps, with at least 70% of the readings there.
+ */
+fun estimateReady(count: Int, days: Int): Boolean = days >= ESTIMATE_DAYS && count >= days * 288 * 0.7
 
 /** When a sensor or pod went on, and whether that came from the feed or was marked by hand. */
 data class Start(val t: Long, val byHand: Boolean)

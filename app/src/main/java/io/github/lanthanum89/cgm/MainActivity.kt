@@ -30,6 +30,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
@@ -58,10 +60,13 @@ class MainActivity : ComponentActivity() {
         var inSettings by rememberSaveable { mutableStateOf(false) }
         var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
         val look = settings.look(now)
-        LaunchedEffect(resumed) {
-            while (true) {
-                now = System.currentTimeMillis()
-                delay(5_000)
+        // Only while the screen is showing. The service keeps the app alive for good, so a plain loop would tick all day unseen.
+        LaunchedEffect(Unit) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    now = System.currentTimeMillis()
+                    delay(5_000)
+                }
             }
         }
         val batteryOk = remember(resumed) { getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName) }

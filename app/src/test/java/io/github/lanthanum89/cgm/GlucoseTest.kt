@@ -165,6 +165,13 @@ class GlucoseTest {
         assertEquals(emptySet<Nudge>(), back.second)
     }
 
+    @Test fun estimatesNeedAFullWeek() {
+        assertFalse(estimateReady(288, 1)) // a whole day of readings is still only a day
+        assertFalse(estimateReady(864, 3))
+        assertFalse(estimateReady(1411, 7)) // under 70% of the week
+        assertTrue(estimateReady(1412, 7))
+    }
+
     @Test fun podStages() {
         assertEquals(listOf(0, 1, 2, 0), listOf(60, 69, 73, 81).map { podStage(now - it * HOUR, now) })
     }

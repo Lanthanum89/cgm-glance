@@ -299,8 +299,17 @@ private fun StatsCard(look: Look, s: Snapshot, now: Long) {
     }
     val st = stats(s.readings, s.band, now - days * DAY)
     Pair(look, "Average", st?.let { "${mmol(it.meanMgdl)} mmol/L" })
-    Pair(look, "GMI", st?.let { "%.1f%% (%d mmol/mol)".format(it.gmi, it.gmiMmol) })
-    Pair(look, "HbA1c, estimated", st?.let { "%.1f%% (%d mmol/mol)".format(it.hba1c, it.hba1cMmol) })
+    val ready = st != null && estimateReady(st.count, days)
+    Pair(look, "GMI", st?.takeIf { ready }?.let { "%.1f%% (%d mmol/mol)".format(it.gmi, it.gmiMmol) })
+    Pair(look, "HbA1c, estimated", st?.takeIf { ready }?.let { "%.1f%% (%d mmol/mol)".format(it.hba1c, it.hba1cMmol) })
+    Small(
+        look,
+        when {
+            ready -> "From 7 days, so a rough guide. GMI is meant for 14 days or more."
+            days < ESTIMATE_DAYS -> "GMI and HbA1c are only worked out on the 7 days view."
+            else -> "GMI and HbA1c need 7 days with most of the readings there."
+        },
+    )
     BarRow(look, "Variation (CV)", st?.cv, if ((st?.cv ?: 0.0) > CV_TARGET) Swatch.G_HIGH else Swatch.G_OK)
     ZONES.forEachIndexed { i, name -> BarRow(look, name, st?.zones?.get(i), when (i) { 2 -> Swatch.G_OK; 0, 1 -> Swatch.G_HIGH; else -> Swatch.G_LOW }) }
 }
