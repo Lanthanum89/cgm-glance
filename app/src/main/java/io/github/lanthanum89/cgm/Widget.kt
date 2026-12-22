@@ -48,8 +48,10 @@ fun widget(context: Context, look: Look, widthDp: Int, heightDp: Int): RemoteVie
     v.setImageViewBitmap(R.id.icon, bitmap(48, 48) { drawIcon(it, 48f, c.tier == Tier.OK, ink) })
     val face = Faces.of(look.font, true)
     fun px(size: Float, unit: Int) = TypedValue.applyDimension(unit, size, context.resources.displayMetrics)
-    v.setImageViewBitmap(R.id.label, textBitmap(context, c.label, px(14f, TypedValue.COMPLEX_UNIT_SP), face, ink))
-    v.setImageViewBitmap(R.id.value, textBitmap(context, c.value, px(if (heightDp < 100) 26f else 44f, TypedValue.COMPLEX_UNIT_DIP), face, ink))
+    val label = textBitmap(context, c.label, px(14f, TypedValue.COMPLEX_UNIT_SP), face, ink)
+    val value = textBitmap(context, c.value, px(if (heightDp < 100) 26f else 44f, TypedValue.COMPLEX_UNIT_DIP), face, ink)
+    v.setImageViewBitmap(R.id.label, label)
+    v.setImageViewBitmap(R.id.value, value)
 
     val arrow = c.trend.arrow.takeIf { !c.stale }
     v.setViewVisibility(R.id.arrow, if (arrow == null) View.GONE else View.VISIBLE)
@@ -65,9 +67,17 @@ fun widget(context: Context, look: Look, widthDp: Int, heightDp: Int): RemoteVie
 
     val wide = widthDp >= 220
     v.setViewVisibility(R.id.graph, if (wide) View.VISIBLE else View.GONE)
-    if (wide) v.setImageViewBitmap(R.id.graph, bitmap(480, 240) {
-        drawGraph(it, 480f, 240f, 3f, look, s.readings, s.band, now, 3, if (look.poster) ink else look.color(Swatch.TEXT))
-    })
+    if (wide) {
+        // Drawn at about the size it will be shown, so it stays sharp on a wide widget. The layout stretches it the last little way.
+        // The widths are the layout's: 14dp padding each side, 14dp before the graph, and the words and figures on the left.
+        val d = context.resources.displayMetrics.density
+        val words = maxOf(label.width + 20 * d, value.width + (if (arrow != null) 34 * d else 0f), 90 * d)
+        val w = (widthDp * d - 42 * d - words).toInt().coerceIn(120, 1400)
+        val h = ((heightDp - 6) * d).toInt().coerceIn(60, 700)
+        v.setImageViewBitmap(R.id.graph, bitmap(w, h) {
+            drawGraph(it, w.toFloat(), h.toFloat(), d, look, s.readings, s.band, now, 3, if (look.poster) ink else look.color(Swatch.TEXT))
+        })
+    }
     v.setContentDescription(
         android.R.id.background,
         if (c.stale) c.label else "${c.value} mmol/L, ${c.trend.arrow?.words.orEmpty()}, ${c.label}, at ${clock(c.reading!!.t)}"

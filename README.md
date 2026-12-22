@@ -20,6 +20,15 @@ The readings in these pictures are made up.
 - **Nudges:** low, low soon, dropping fast, very high, no readings for 30 minutes, and pod changes. They can be turned off.
 - **Recheck timer:** a reminder 15 minutes after treating.
 
+## What it is built for
+
+It was made for one setup, and these are fixed in the code, not settings:
+
+- **Dexcom G7 and Omnipod:** the sensor card counts 10 days with 12 hours of grace, the pod card 72 hours with 8 hours of grace.
+- **mmol/L only.**
+- **The UK:** the switch to Night clock uses sunset in the middle of England.
+- **A link that needs nothing added:** only the address itself is kept, and anything after a `?` is dropped. A Nightscout site that wants `?token=...` on the end won't work. One that can be read without a token should, because the app reads the standard Nightscout addresses, but that has not been tried.
+
 ## Install
 
 Needs Android 12 or later and your own Nocturne share link.
@@ -47,6 +56,12 @@ The widget and notification count the reading's age up by themselves, so it stay
 Pushing to `main` tests, lints, signs and publishes `glucose.apk` as a release, unless only the README, licence or
 `docs` changed. Running the Build workflow by hand also opens the app on an emulator with made-up readings and saves
 pictures of it.
+
+There is no Gradle wrapper in the repo. To build on your own computer, install Gradle 8.14.3 (the version the
+workflow uses) and JDK 17, then run `gradle testDebugUnitTest assembleDebug`.
+
+The workflow's actions are pinned to exact commits, because the same job holds the signing key. Dependabot offers
+updates to them once a month.
 
 Signing uses the `KEYSTORE_BASE64` and `KEYSTORE_PASSWORD` secrets. Updates only install over the top when
 they are signed with the same key, so keep a backup of it.

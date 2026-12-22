@@ -208,7 +208,7 @@ private fun Card(
                 title, Modifier.weight(1f), color = look.c(if (look.poster) Swatch.TEXT else Swatch.MUTED), fontFamily = look.font(look.poster),
                 fontWeight = if (look.poster) FontWeight.Bold else FontWeight.Normal, fontSize = if (look.poster) 19.sp else 16.sp,
             )
-            if (!slot.open && summary != null) Number(look, summary, Modifier)
+            if (!slot.open && summary != null) Figure(look,summary, Modifier)
             // As wide for Hide as for Show, so the figures beside it line up from card to card.
             Text(if (slot.open) "Hide" else "Show", Modifier.widthIn(min = 52.dp), textAlign = TextAlign.End, color = look.c(Swatch.MUTED), fontFamily = look.font(), fontSize = 14.sp)
         }
@@ -222,8 +222,8 @@ private fun Card(
                     }
                 }
                 CardId.INSULIN -> {
-                    Pair(look, "Insulin on board", iob)
-                    Pair(look, "Carbs on board", if (insulin == null) null else insulin.cob?.let { "%.0f g".format(it) } ?: "None logged")
+                    Fact(look,"Insulin on board", iob)
+                    Fact(look,"Carbs on board", if (insulin == null) null else insulin.cob?.let { "%.0f g".format(it) } ?: "None logged")
                 }
                 CardId.RANGE -> RangeCard(look, s, now, today)
                 CardId.SENSOR -> {
@@ -242,15 +242,15 @@ private fun Card(
                     MarkRow(look, "pod", pod?.byHand == true, onMark = { t -> onChange { it.copy(podMark = t) } }, onUndo = { onChange { it.copy(podMark = null) } })
                 }
                 CardId.CHANGE -> {
-                    Pair(look, "5 min", c.trend.delta?.takeIf { !c.stale }?.let(::signedMmol))
-                    Pair(look, "15 min", c.trend.delta15?.takeIf { !c.stale }?.let(::signedMmol))
+                    Fact(look,"5 min", c.trend.delta?.takeIf { !c.stale }?.let(::signedMmol))
+                    Fact(look,"15 min", c.trend.delta15?.takeIf { !c.stale }?.let(::signedMmol))
                 }
                 CardId.STATS -> StatsCard(look, s, now)
                 CardId.DETAILS -> {
-                    Pair(look, "Last reading", c.reading?.let { dayClock(it.t) })
-                    Pair(look, "Feed last checked", s.fetchedAt.takeIf { it > 0 }?.let(::dayClock))
-                    Pair(look, "Insulin worked out at", s.insulin?.let { dayClock(it.at) })
-                    Pair(look, "Source", "Nocturne")
+                    Fact(look,"Last reading", c.reading?.let { dayClock(it.t) })
+                    Fact(look,"Feed last checked", s.fetchedAt.takeIf { it > 0 }?.let(::dayClock))
+                    Fact(look,"Insulin worked out at", s.insulin?.let { dayClock(it.at) })
+                    Fact(look,"Source", "Nocturne")
                 }
             }
         }
@@ -271,8 +271,8 @@ private fun RangeCard(look: Look, s: Snapshot, now: Long, midnight: Long) {
     Big(look, day?.let { "${it.inRange}%" } ?: "--")
     if (day != null) {
         RangeBar(look, day, Modifier.padding(vertical = 8.dp))
-        Pair(look, "Below ${mmol(s.band.low)}", "${day.below}%")
-        Pair(look, "Above ${mmol(s.band.high)}", "${day.above}%")
+        Fact(look,"Below ${mmol(s.band.low)}", "${day.below}%")
+        Fact(look,"Above ${mmol(s.band.high)}", "${day.above}%")
         val coverage = (day.count * 100 / ((now - midnight) / (5 * MIN)).coerceAtLeast(1)).coerceAtMost(100)
         if (coverage < 80) Small(look, "Only $coverage% of today has readings")
     }
@@ -298,10 +298,10 @@ private fun StatsCard(look: Look, s: Snapshot, now: Long) {
         }
     }
     val st = stats(s.readings, s.band, now - days * DAY)
-    Pair(look, "Average", st?.let { "${mmol(it.meanMgdl)} mmol/L" })
+    Fact(look,"Average", st?.let { "${mmol(it.meanMgdl)} mmol/L" })
     val ready = st != null && estimateReady(st.count, days)
-    Pair(look, "GMI", st?.takeIf { ready }?.let { "%.1f%% (%d mmol/mol)".format(it.gmi, it.gmiMmol) })
-    Pair(look, "HbA1c, estimated", st?.takeIf { ready }?.let { "%.1f%% (%d mmol/mol)".format(it.hba1c, it.hba1cMmol) })
+    Fact(look,"GMI", st?.takeIf { ready }?.let { "%.1f%% (%d mmol/mol)".format(it.gmi, it.gmiMmol) })
+    Fact(look,"HbA1c, estimated", st?.takeIf { ready }?.let { "%.1f%% (%d mmol/mol)".format(it.hba1c, it.hba1cMmol) })
     Small(
         look,
         when {
@@ -316,7 +316,7 @@ private fun StatsCard(look: Look, s: Snapshot, now: Long) {
 
 @Composable
 private fun BarRow(look: Look, name: String, pct: Double?, sw: Swatch) = Column(Modifier.fillMaxWidth()) {
-    Pair(look, name, pct?.let { "%.1f%%".format(it) })
+    Fact(look,name, pct?.let { "%.1f%%".format(it) })
     Row(Modifier.fillMaxWidth().padding(top = 3.dp).height(8.dp).background(look.c(Swatch.TRACK))) {
         Spacer(Modifier.fillMaxWidth(((pct ?: 0.0) / 100).toFloat().coerceIn(0f, 1f)).fillMaxHeight().background(look.c(sw)))
     }
@@ -338,7 +338,7 @@ private fun LifeBody(look: Look, life: Life, start: Start?, session: Long, now: 
     val end = start?.let { it.t + session }
     if (end == null) Small(look, "No change found in the feed")
     else {
-        Pair(look, if (end > now) "Ends" else "Ended", dayClock(end))
+        Fact(look,if (end > now) "Ends" else "Ended", dayClock(end))
         if (start.byHand) Small(look, "Marked by hand")
     }
 }
@@ -368,14 +368,14 @@ private fun Big(look: Look, text: String) =
 private fun Small(look: Look, text: String) = Text(text, color = look.c(Swatch.MUTED), fontFamily = look.font(), fontSize = 15.sp)
 
 @Composable
-private fun Pair(look: Look, name: String, value: String?) = Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), Arrangement.spacedBy(12.dp)) {
+private fun Fact(look: Look, name: String, value: String?) = Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), Arrangement.spacedBy(12.dp)) {
     Text(name, Modifier.weight(1f).alignByBaseline(), color = look.c(Swatch.TEXT), fontFamily = look.font(), fontSize = 17.sp)
-    Number(look, value, Modifier.alignByBaseline())
+    Figure(look,value, Modifier.alignByBaseline())
 }
 
 /** Every figure in a card: bold, and lined up on the right. */
 @Composable
-private fun Number(look: Look, value: String?, modifier: Modifier) = Text(
+private fun Figure(look: Look, value: String?, modifier: Modifier) = Text(
     value ?: "--", modifier, color = look.c(Swatch.TEXT), textAlign = TextAlign.End,
     style = TextStyle(fontFamily = look.font(true), fontWeight = FontWeight.Bold, fontSize = 18.sp, fontFeatureSettings = "tnum"),
 )
@@ -384,6 +384,6 @@ private fun Number(look: Look, value: String?, modifier: Modifier) = Text(
 @Composable
 private fun RangeRow(look: Look, name: String, st: Stats?) = Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
     Text(name, Modifier.weight(1.3f).alignByBaseline(), color = look.c(Swatch.TEXT), fontFamily = look.font(), fontSize = 17.sp)
-    Number(look, st?.let { "${it.inRange}%" }, Modifier.weight(1f).alignByBaseline())
-    Number(look, st?.let { "${it.hypo}%" }, Modifier.weight(1f).alignByBaseline())
+    Figure(look,st?.let { "${it.inRange}%" }, Modifier.weight(1f).alignByBaseline())
+    Figure(look,st?.let { "${it.hypo}%" }, Modifier.weight(1f).alignByBaseline())
 }
