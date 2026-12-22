@@ -65,6 +65,9 @@ data class Settings(
     fun sensor(s: Snapshot) = startOf(s.sensorFeed, sensorMark, sensorIgnored)
     fun pod(s: Snapshot) = startOf(listOfNotNull(s.podFeed), podMark)
 
+    /** One font for both looks, so a choice made in the day carries on at night. */
+    fun withFont(f: Font) = copy(poster = poster.copy(font = f), night = night.copy(font = f))
+
     fun look(now: Long) = when (mode) {
         Mode.AUTO -> if (sunIsDown(now)) night else poster
         Mode.POSTER -> poster
@@ -97,7 +100,7 @@ object Store {
             night = look("night", Look.NIGHT),
             recheckAt = time("recheck"), sensorMark = time("sensorMark"), sensorIgnored = time("sensorIgnored"), podMark = time("podMark"),
             nudges = prefs.getBoolean("nudges", true),
-        )
+        ).let { it.withFont(it.poster.font) }
         _snapshot.value = read()
     }
 

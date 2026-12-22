@@ -13,8 +13,6 @@ import org.junit.runner.RunWith
 import java.io.File
 import kotlin.math.sin
 
-private const val DRAG_Y = 756
-
 /** Opens the real app on made-up readings and saves pictures of it. */
 @RunWith(AndroidJUnit4::class)
 class ShotsTest {
@@ -28,6 +26,18 @@ class ShotsTest {
         Thread.sleep(1500)
         inst.waitForIdleSync()
         File(dir, "$name.png").outputStream().use { inst.uiAutomation.takeScreenshot().compress(Bitmap.CompressFormat.PNG, 90, it) }
+    }
+
+    /** Finds the top drag handle on screen by its three lines, because how far a swipe scrolls varies. */
+    private fun firstHandle(): Int {
+        val pic = inst.uiAutomation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false)
+        val bg = Look.POSTER.color(Swatch.BG)
+        val gap = 6 * context.resources.displayMetrics.density
+        fun ink(y: Float) = contrast(pic.getPixel(965, y.toInt()), bg) > 4
+        val top = (200 until pic.height - 200).firstOrNull { y ->
+            (0..2).all { ink(y + it * gap) } && !ink(y - gap / 2) && (0..2).all { !ink(y + (it + 0.5f) * gap) } && !ink(y + 3 * gap)
+        }
+        return checkNotNull(top) { "no drag handle on screen" } + gap.toInt()
     }
 
     private fun demo(end: Double, perReading: Double, age: Long = 2 * MIN): Snapshot {
@@ -88,7 +98,7 @@ class ShotsTest {
         // Every card open, in another font, then the settings screen
         for (mode in listOf(Mode.POSTER, Mode.NIGHT)) {
             fun Look.all(f: Font) = copy(font = f, cards = cards.map { it.copy(open = true) })
-            Store.change { it.copy(mode = mode, recheckAt = System.currentTimeMillis(), podMark = System.currentTimeMillis(), poster = it.poster.all(Font.SERIF), night = it.night.all(Font.TYPEWRITER)) }
+            Store.change { it.copy(mode = mode, recheckAt = System.currentTimeMillis(), podMark = System.currentTimeMillis(), poster = it.poster.all(Font.MONO), night = it.night.all(Font.MONO)) }
             Store.show(demo(61.0, 0.0))
             ActivityScenario.launch(MainActivity::class.java).use {
                 val n = mode.name.lowercase()
@@ -105,10 +115,11 @@ class ShotsTest {
                 shell("input swipe 500 1900 500 500 600")
                 shot("08-settings-$k")
                 if (k == 2) {
-                    // Drag Graph's handle down two rows. The place comes from the picture just taken.
+                    // Drag the first card's handle down two rows.
+                    val y = firstHandle()
                     val row = 48 * context.resources.displayMetrics.density
                     val before = Store.settings.value.poster.cards.map { it.id }
-                    shell("input swipe 965 $DRAG_Y 965 ${(DRAG_Y + 2 * row).toInt()} 1500")
+                    shell("input swipe 965 $y 965 ${(y + 2 * row).toInt()} 1500")
                     shot("09-reordered")
                     assertEquals(before.moved(0, 2), Store.settings.value.poster.cards.map { it.id })
                 }

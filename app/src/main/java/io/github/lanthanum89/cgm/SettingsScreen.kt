@@ -103,7 +103,7 @@ fun LinkScreen(look: Look, onCancel: (() -> Unit)?, onSave: (String) -> Unit) = 
 @Composable
 fun SettingsScreen(s: Settings, onBack: () -> Unit, onLink: (String) -> Unit) {
     var changingLink by rememberSaveable { mutableStateOf(false) }
-    var night by rememberSaveable { mutableStateOf(s.mode == Mode.NIGHT) }
+    var night by rememberSaveable { mutableStateOf(!s.look(System.currentTimeMillis()).poster) }
     val look = if (night) s.night else s.poster
     fun edit(f: (Look) -> Look) = Store.change { if (night) it.copy(night = f(it.night)) else it.copy(poster = f(it.poster)) }
 
@@ -125,6 +125,11 @@ fun SettingsScreen(s: Settings, onBack: () -> Unit, onLink: (String) -> Unit) {
             }
         }
 
+        Heading("Font, for both looks")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Font.entries.forEach { f -> FilterChip(look.font == f, { Store.change { it.withFont(f) } }, { Text(f.title, fontFamily = look.copy(font = f).font()) }) }
+        }
+
         Heading("Change a look")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(!night, { night = false }, { Text("Poster") })
@@ -135,10 +140,6 @@ fun SettingsScreen(s: Settings, onBack: () -> Unit, onLink: (String) -> Unit) {
             look.size.toFloat(), { v -> edit { it.copy(size = v.toInt()) } }, Modifier.semantics { contentDescription = "Reading size" },
             valueRange = Look.SIZES.first.toFloat()..Look.SIZES.last.toFloat(),
         )
-        Body("Font")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Font.entries.forEach { f -> FilterChip(look.font == f, { edit { it.copy(font = f) } }, { Text(f.title, fontFamily = look.copy(font = f).font()) }) }
-        }
         Body("Graph length")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Look.HOURS.forEach { h -> FilterChip(look.hours == h, { edit { it.copy(hours = h) } }, { Text("$h h") }) }
@@ -157,8 +158,8 @@ fun SettingsScreen(s: Settings, onBack: () -> Unit, onLink: (String) -> Unit) {
         Swatch.entries.forEach { sw -> key(night, sw, look.color(sw)) { ColourRow(look, sw) { c -> edit { it.copy(colors = it.colors + (sw to c)) } } } }
 
         Heading("Copy or paste a look")
-        CopyPaste(look) { pasted -> edit { it.with(pasted) } }
-        Reset(if (night) "Night clock" else "Poster") { edit { if (night) Look.NIGHT else Look.POSTER } }
+        CopyPaste(look) { pasted -> edit { it.with(pasted) }; Store.change { it.withFont((if (night) it.night else it.poster).font) } }
+        Reset(if (night) "Night clock" else "Poster") { edit { (if (night) Look.NIGHT else Look.POSTER).copy(font = it.font) } }
 
         Heading("Nudges")
         Row(
