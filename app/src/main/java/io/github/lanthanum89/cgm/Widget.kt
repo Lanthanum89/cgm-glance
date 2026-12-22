@@ -11,7 +11,12 @@ import android.view.View
 import android.widget.RemoteViews
 
 class WidgetProvider : AppWidgetProvider() {
-    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = updateWidgets(context)
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        updateWidgets(context)
+        // Android calls this every 30 minutes whatever else it has stopped, so it doubles as a safety net:
+        // if the fetch alarm was lost, this books it again. Through the alarm, because a widget may not start the service itself.
+        if (Store.settings.value.link != null) Alarms.tick(context, System.currentTimeMillis())
+    }
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) = updateWidgets(context)
 }
 

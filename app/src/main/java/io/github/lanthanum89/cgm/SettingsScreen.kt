@@ -167,7 +167,7 @@ fun SettingsScreen(s: Settings, onBack: () -> Unit, onLink: (String) -> Unit) {
             Arrangement.SpaceBetween, Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Body("Notify me about lows, highs, fast drops and pod changes")
+                Body("Notify me about lows, highs, fast drops, lost readings and pod changes")
                 Body("A nudge only, not an alarm.")
             }
             Switch(s.nudges, null)

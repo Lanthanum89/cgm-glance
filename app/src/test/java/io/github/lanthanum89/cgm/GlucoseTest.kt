@@ -45,6 +45,8 @@ class GlucoseTest {
         assertEquals(6, lowSoon(falling, now + 5 * MIN)) // time since the reading counts
         assertNull(lowSoon(run(200.0, 192.0, 184.0, 176.0, 168.0), now)) // too far off
         assertNull(lowSoon(run(80.0, 82.0, 84.0), now))
+        assertNull(lowSoon(run(76.0, 75.0, 74.0), now)) // 0.2 a minute just above the line is noise, not a fall
+        assertEquals(7, lowSoon(run(80.0, 77.0, 74.0), now)) // 0.6 a minute still counts
     }
 
     @Test fun levels() {
@@ -106,7 +108,8 @@ class GlucoseTest {
 
     @Test fun parsesFeedNumbersOnly() {
         val body = """[{"type":"sgv","date":20,"sgv":100},{"type":"sgv","date":10,"sgv":90},
-            {"type":"mbg","date":5,"sgv":90},{"type":"sgv","date":"6","sgv":90},{"type":"sgv","date":7}]"""
+            {"type":"mbg","date":5,"sgv":90},{"type":"sgv","date":"6","sgv":90},{"type":"sgv","date":7},
+            {"type":"sgv","date":8,"sgv":10},{"type":"sgv","date":9,"sgv":38}]""" // under 39 is a sensor error code
         assertEquals(listOf(Reading(10, 90.0), Reading(20, 100.0)), parseEntries(body))
         assertEquals(band, parseBand("""{"settings":{"thresholds":{"bgTargetBottom":80,"bgTargetTop":180}}}"""))
         assertNull(parseBand("{}"))
@@ -139,16 +142,27 @@ class GlucoseTest {
     }
 
     @Test fun nudgesFireOnceAndRearmWithAMargin() {
-        fun at(g: Double, fired: Set<Nudge>) = nudges(current(run(g, g, g, g, g), band, now), fired)
+        fun at(g: Double, fired: Set<Nudge>) = nudges(current(run(g, g, g, g, g), band, now), fired, now)
         assertEquals(setOf(Nudge.LOW), at(65.0, emptySet()).first)
         assertEquals(emptySet<Nudge>(), at(65.0, setOf(Nudge.LOW)).first)
         assertEquals(setOf(Nudge.LOW), at(72.0, setOf(Nudge.LOW)).second) // hovering on the line
         assertEquals(emptySet<Nudge>(), at(75.0, setOf(Nudge.LOW)).second)
         assertEquals(setOf(Nudge.VERY_HIGH), at(250.0, emptySet()).first)
-        val drop = nudges(current(run(200.0, 180.0, 160.0, 140.0, 120.0), band, now), emptySet())
+        val drop = nudges(current(run(200.0, 180.0, 160.0, 140.0, 120.0), band, now), emptySet(), now)
         assertEquals(setOf(Nudge.LOW_SOON, Nudge.DROPPING), drop.first)
-        val stale = nudges(current(run(60.0, 60.0, 60.0), band, now + HOUR), emptySet())
-        assertEquals(emptySet<Nudge>(), stale.first)
+        assertEquals(setOf(Nudge.LOW_SOON), at(75.0, setOf(Nudge.LOW_SOON)).second) // levelled off just above the line
+        assertEquals(emptySet<Nudge>(), at(85.0, setOf(Nudge.LOW_SOON)).second)
+    }
+
+    @Test fun lostReadingsNudgeOnceAndNeverAsALow() {
+        val low = run(60.0, 60.0, 60.0)
+        fun after(mins: Int, fired: Set<Nudge>) = nudges(current(low, band, now + mins * MIN), fired, now + mins * MIN)
+        assertEquals(emptySet<Nudge>(), after(20, emptySet()).first) // stale, but a short drop in signal
+        assertEquals(setOf(Nudge.NO_DATA), after(30, emptySet()).first) // an old low is not reported as a low
+        assertEquals(emptySet<Nudge>(), after(60, setOf(Nudge.NO_DATA)).first)
+        assertEquals(setOf(Nudge.LOW, Nudge.NO_DATA), after(60, setOf(Nudge.LOW)).second) // what had fired stays fired
+        val back = nudges(current(run(100.0, 100.0, 100.0), band, now), setOf(Nudge.NO_DATA), now)
+        assertEquals(emptySet<Nudge>(), back.second)
     }
 
     @Test fun podStages() {

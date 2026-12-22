@@ -179,7 +179,7 @@ object Alerts {
     fun channels(context: Context) {
         val m = context.getSystemService(NotificationManager::class.java)
         m.createNotificationChannel(NotificationChannel("reading", "Current reading", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
-        m.createNotificationChannel(NotificationChannel("nudge", "Low, high and pod nudges", NotificationManager.IMPORTANCE_HIGH))
+        m.createNotificationChannel(NotificationChannel("nudge", "Low, high, no data and pod nudges", NotificationManager.IMPORTANCE_HIGH))
         m.createNotificationChannel(NotificationChannel("recheck", "Recheck reminder", NotificationManager.IMPORTANCE_HIGH))
     }
 
@@ -196,7 +196,7 @@ object Alerts {
         val settings = Store.settings.value
         val now = System.currentTimeMillis()
         val c = s.current(now)
-        val (fire, fired) = nudges(c, Store.fired)
+        val (fire, fired) = nudges(c, Store.fired, now)
         for (n in Store.fired - fired) NotificationManagerCompat.from(context).cancel(NUDGE_ID + n.ordinal)
         Store.fired = fired
         if (settings.nudges) for (n in fire) {
@@ -207,8 +207,12 @@ object Alerts {
                 Nudge.VERY_HIGH -> "Very high"
                 Nudge.LOW_SOON -> "Low in about ${c.soon} min"
                 Nudge.DROPPING -> "Dropping fast"
+                Nudge.NO_DATA -> "No readings for ${c.reading?.let { duration(now - it.t) }.orEmpty()}"
             }
-            post(context, NUDGE_ID + n.ordinal, message(context, "nudge", title, "${c.value} mmol/L, ${c.trend.arrow?.words ?: "no trend yet"}", c.value))
+            val text =
+                if (n == Nudge.NO_DATA) c.reading?.let { "Last reading ${mmol(it.mgdl)} at ${dayClock(it.t)}" }.orEmpty()
+                else "${c.value} mmol/L, ${c.trend.arrow?.words ?: "no trend yet"}"
+            post(context, NUDGE_ID + n.ordinal, message(context, "nudge", title, text, c.value))
         }
         val pod = settings.pod(s) ?: return
         val stage = podStage(pod.t, now)

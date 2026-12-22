@@ -24,6 +24,10 @@ const val VERY_HIGH_MGDL = 250.0 // 13.9 mmol/L
 const val STALE_MS = 15 * MIN
 const val PREDICT_MIN = 20
 const val FIT_MS = 20 * MIN
+const val LOW_SOON_SLOPE = -0.5 // mg/dL a minute. A gentler drift just above 3.9 is sensor noise, not a fall
+const val LOW_SOON_REARM_MGDL = HYPO_MGDL + 10 // 4.4 mmol/L, so hovering above the line doesn't nudge again and again
+const val MIN_SGV_MGDL = 39.0 // Dexcom's "LOW". Anything under it in a Nightscout feed is a sensor error code, not a reading
+const val NO_DATA_MS = 30 * MIN // longer than stale, so a short signal drop doesn't nudge
 const val RECHECK_MS = 15 * MIN
 const val RECHECK_DROP_MS = HOUR // a due recheck nobody cleared drops itself after this
 
@@ -145,7 +149,7 @@ fun lowSoon(list: List<Reading>, now: Long): Int? {
     val last = list.lastOrNull() ?: return null
     if (last.mgdl < HYPO_MGDL) return null
     val s = slope(list) ?: return null
-    if (s >= 0) return null
+    if (s > LOW_SOON_SLOPE) return null
     val mins = (last.mgdl - HYPO_MGDL) / -s - (now - last.t).toDouble() / MIN
     return if (mins <= PREDICT_MIN) max(1, mins.roundToInt()) else null
 }
@@ -188,12 +192,15 @@ fun stats(list: List<Reading>, band: Band, from: Long, to: Long = Long.MAX_VALUE
 }
 
 /** Gentle notifications. Each fires once when its condition starts, and is ready again only once that has clearly ended. */
-enum class Nudge { LOW, VERY_HIGH, LOW_SOON, DROPPING }
+enum class Nudge { LOW, VERY_HIGH, LOW_SOON, DROPPING, NO_DATA }
 
-/** Returns what to say now, and which have fired and not yet cleared. */
-fun nudges(c: Current, fired: Set<Nudge>): Pair<Set<Nudge>, Set<Nudge>> {
-    val g = c.reading?.mgdl
-    if (c.stale || g == null) return emptySet<Nudge>() to fired
+/** Returns what to say now, and which have fired and not yet cleared. An old reading only ever says "no data". */
+fun nudges(c: Current, fired: Set<Nudge>, now: Long): Pair<Set<Nudge>, Set<Nudge>> {
+    val last = c.reading ?: return emptySet<Nudge>() to fired
+    val g = last.mgdl
+    if (c.stale) {
+        return if (now - last.t >= NO_DATA_MS) (setOf(Nudge.NO_DATA) - fired) to (fired + Nudge.NO_DATA) else emptySet<Nudge>() to fired
+    }
     val rate = c.trend.rate
     val on = mapOf(
         Nudge.LOW to (g < HYPO_MGDL), Nudge.VERY_HIGH to (g >= VERY_HIGH_MGDL),
@@ -201,7 +208,8 @@ fun nudges(c: Current, fired: Set<Nudge>): Pair<Set<Nudge>, Set<Nudge>> {
     ).filterValues { it }.keys
     val clear = mapOf(
         Nudge.LOW to (g >= HYPO_MGDL + 5), Nudge.VERY_HIGH to (g < VERY_HIGH_MGDL - 10),
-        Nudge.LOW_SOON to (c.soon == null && g >= HYPO_MGDL), Nudge.DROPPING to (rate == null || rate > -2),
+        Nudge.LOW_SOON to (c.soon == null && g >= LOW_SOON_REARM_MGDL), Nudge.DROPPING to (rate == null || rate > -2),
+        Nudge.NO_DATA to true, // readings are back
     ).filterValues { it }.keys
     return (on - fired) to ((fired - clear) + on)
 }
