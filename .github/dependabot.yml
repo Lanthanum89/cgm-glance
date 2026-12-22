@@ -5,3 +5,8 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    ignore:
+      # From v6, using gradle/actions means accepting Gradle's Terms of Use for its caching part, which is no longer
+      # open source. Staying on v5 until that is a decision someone has made.
+      - dependency-name: gradle/actions
+        update-types: ["version-update:semver-major"]
