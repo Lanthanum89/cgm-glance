@@ -118,9 +118,9 @@ class MainActivity : ComponentActivity() {
                         now = System.currentTimeMillis()
                         Alarms.recheck(this)
                     },
-                    onToggle = { id ->
-                        fun Look.flip() = copy(cards = cards.map { if (it.id == id) it.copy(open = !it.open) else it })
-                        Store.change { if (look.poster) it.copy(poster = it.poster.flip()) else it.copy(night = it.night.flip()) }
+                    onFold = { id, open ->
+                        fun Look.fold() = copy(cards = cards.map { if (id == null || it.id == id) it.copy(open = open) else it })
+                        Store.change { if (look.poster) it.copy(poster = it.poster.fold()) else it.copy(night = it.night.fold()) }
                     },
                     onChange = Store::change,
                 )

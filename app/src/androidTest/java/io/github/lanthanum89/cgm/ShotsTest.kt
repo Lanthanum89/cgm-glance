@@ -91,7 +91,7 @@ class ShotsTest {
                 for (k in 2..4) { shell("input swipe 500 1900 500 500 600"); shot("06-$n-cards-$k") }
             }
         }
-        Store.change { it.copy(poster = Look.POSTER, night = Look.NIGHT) }
+        Store.change { it.copy(mode = Mode.POSTER, poster = Look.POSTER.copy(cards = Look.POSTER.cards.map { it.copy(open = false) }), night = Look.NIGHT) }
         ActivityScenario.launch(MainActivity::class.java).use {
             shot("07-folded")
             shell("input tap 960 190") // Settings, top right

@@ -66,7 +66,7 @@ fun Look.c(s: Swatch) = Color(color(s))
 fun MainScreen(
     look: Look, s: Snapshot, settings: Settings, now: Long, batteryOk: Boolean, notifyOk: Boolean,
     onBattery: () -> Unit, onNotify: () -> Unit, onRefresh: () -> Unit, onSettings: () -> Unit, onRecheck: (Boolean) -> Unit,
-    onToggle: (CardId) -> Unit, onChange: ((Settings) -> Settings) -> Unit,
+    onFold: (CardId?, Boolean) -> Unit, onChange: ((Settings) -> Settings) -> Unit,
 ) {
     val c = s.current(now)
     Column(Modifier.fillMaxSize().background(look.c(Swatch.BG))) {
@@ -80,7 +80,12 @@ fun MainScreen(
             if (!batteryOk) Notice(look, "Readings may stop updating while the phone sleeps.", "Allow updates", onBattery)
             if (!notifyOk) Notice(look, "Notifications are off, so the reading won't show there.", "Turn on", onNotify)
             Recheck(look, recheckLeft(settings.recheckAt, now), onRecheck)
-            look.cards.filter { it.on }.forEach { Card(look, it, s, settings, c, now, { onToggle(it.id) }, onChange) }
+            val shown = look.cards.filter { it.on }
+            Row(Modifier.fillMaxWidth(), Arrangement.End) {
+                TextButton({ onFold(null, true) }, enabled = shown.any { !it.open }) { Text("Show all", fontFamily = look.font()) }
+                TextButton({ onFold(null, false) }, enabled = shown.any { it.open }) { Text("Hide all", fontFamily = look.font()) }
+            }
+            shown.forEach { Card(look, it, s, settings, c, now, { onFold(it.id, !it.open) }, onChange) }
             Spacer(Modifier.height(24.dp))
         }
     }
@@ -206,6 +211,7 @@ private fun Card(
             if (!slot.open && summary != null) Text(summary, Modifier.padding(end = 10.dp), color = look.c(Swatch.TEXT), fontFamily = look.font(), fontSize = 17.sp)
             Text(if (slot.open) "Hide" else "Show", color = look.c(Swatch.MUTED), fontFamily = look.font(), fontSize = 14.sp)
         }
+        if (!slot.open && slot.id == CardId.RANGE) stats(s.readings, s.band, today)?.let { RangeBar(look, it, Modifier.padding(bottom = 14.dp)) }
         if (slot.open) Column(Modifier.fillMaxWidth().padding(bottom = 14.dp)) {
             when (slot.id) {
                 CardId.GRAPH -> {
@@ -250,16 +256,20 @@ private fun Card(
     }
 }
 
+/** Below, in and above range as one bar. */
+@Composable
+private fun RangeBar(look: Look, st: Stats, modifier: Modifier) = Row(modifier.fillMaxWidth().height(12.dp).background(look.c(Swatch.TRACK))) {
+    listOf(st.below to Swatch.G_LOW, st.inRange to Swatch.G_OK, st.above to Swatch.G_HIGH).forEach { (pct, sw) ->
+        if (pct > 0) Spacer(Modifier.weight(pct.toFloat()).fillMaxHeight().background(look.c(sw)))
+    }
+}
+
 @Composable
 private fun RangeCard(look: Look, s: Snapshot, now: Long, midnight: Long) {
     val day = stats(s.readings, s.band, midnight)
     Big(look, day?.let { "${it.inRange}%" } ?: "--")
     if (day != null) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp).height(12.dp).background(look.c(Swatch.TRACK))) {
-            listOf(day.below to Swatch.G_LOW, day.inRange to Swatch.G_OK, day.above to Swatch.G_HIGH).forEach { (pct, sw) ->
-                if (pct > 0) Spacer(Modifier.weight(pct.toFloat()).fillMaxHeight().background(look.c(sw)))
-            }
-        }
+        RangeBar(look, day, Modifier.padding(vertical = 8.dp))
         Small(look, "${day.below}% below ${mmol(s.band.low)}, ${day.above}% above ${mmol(s.band.high)}")
         val coverage = (day.count * 100 / ((now - midnight) / (5 * MIN)).coerceAtLeast(1)).coerceAtMost(100)
         if (coverage < 80) Small(look, "Only $coverage% of today has readings")
