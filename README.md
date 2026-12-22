@@ -1,9 +1,9 @@
-# Glucose
+# CGM Glance
 
-A private Android app that shows CGM readings from a Nocturne (Nightscout-compatible) share link: a main
+An Android app that shows CGM readings from a Nocturne (Nightscout-compatible) share link: a main
 screen, a home screen widget and an ongoing notification with the reading in the status bar.
 
-It is a display and a nudge only. Dexcom and the phone it is paired with stay the real alarm.
+It is a display and a nudge only, not a medical device, and never a basis for treatment decisions. Dexcom and the phone it is paired with stay the real alarm.
 
 ## How it works
 
@@ -15,6 +15,11 @@ It is a display and a nudge only. Dexcom and the phone it is paired with stay th
 
 An old reading never shows as current. The widget and notification count its age up by themselves, so the age
 stays right even if Android stops the app.
+
+## Install
+
+Add this repo's address to [Obtainium](https://github.com/ImranR98/Obtainium), or download `glucose.apk` from Releases.
+You need your own Nocturne share link. Open the app, paste it, then allow notifications and background updates.
 
 ## Build
 

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
@@ -55,9 +56,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Calendar
 
-private val families = Font.entries.associateWith { FontFamily(Typeface.create(it.family, Typeface.NORMAL)) }
+private val regular = Font.entries.associateWith { FontFamily(Typeface.create(it.family, Typeface.NORMAL)) }
+private val bold = Font.entries.associateWith { FontFamily(Typeface.create(it.family, Typeface.BOLD)) }
 
-fun Look.font() = families.getValue(font)
+fun Look.font(heavy: Boolean = false) = (if (heavy) bold else regular).getValue(font)
 fun Look.c(s: Swatch) = Color(color(s))
 
 @Composable
@@ -67,7 +69,10 @@ fun MainScreen(
     onToggle: (CardId) -> Unit, onChange: ((Settings) -> Settings) -> Unit,
 ) {
     val c = s.current(now)
-    Column(Modifier.fillMaxSize().background(look.c(Swatch.BG)).verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxSize().background(look.c(Swatch.BG))) {
+    // Stays put, so scrolled text never runs behind the clock.
+    Spacer(Modifier.fillMaxWidth().background(if (look.poster) Color(look.tier(c.tier)) else look.c(Swatch.BG)).windowInsetsTopHeight(WindowInsets.statusBars))
+    Column(Modifier.verticalScroll(rememberScrollState())) {
         Hero(look, c, now, onSettings)
         Column(Modifier.padding(horizontal = 20.dp).windowInsetsPadding(WindowInsets.navigationBars)) {
             s.error?.let { Notice(look, it, "Try again", onRefresh) }
@@ -78,6 +83,7 @@ fun MainScreen(
             look.cards.filter { it.on }.forEach { Card(look, it, s, settings, c, now, { onToggle(it.id) }, onChange) }
             Spacer(Modifier.height(24.dp))
         }
+    }
     }
 }
 
@@ -94,7 +100,7 @@ private fun Hero(look: Look, c: Current, now: Long, onSettings: () -> Unit) {
     }
     Column(
         Modifier.fillMaxWidth().background(if (look.poster) tier else look.c(Swatch.BG))
-            .windowInsetsPadding(WindowInsets.statusBars).padding(start = 20.dp, end = 20.dp, bottom = 18.dp)
+            .padding(start = 20.dp, end = 20.dp, bottom = 18.dp)
     ) {
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             Text("mmol/L", color = quiet, fontFamily = look.font(), fontSize = 15.sp)
@@ -106,13 +112,13 @@ private fun Hero(look: Look, c: Current, now: Long, onSettings: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon((labelSize + 2).dp) { drawIcon(it, size.width, c.tier == Tier.OK, colorInt(ink)) }
                 Spacer(Modifier.size(8.dp))
-                Text(c.label, color = ink, fontFamily = look.font(), fontWeight = FontWeight.Bold, fontSize = labelSize.sp, lineHeight = (labelSize + 4).sp)
+                Text(c.label, color = ink, fontFamily = look.font(true), fontWeight = FontWeight.Bold, fontSize = labelSize.sp, lineHeight = (labelSize + 4).sp)
             }
             Row(Modifier.fillMaxWidth().height((look.size * 1.12f).dp), if (look.poster) Arrangement.spacedBy(14.dp) else Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 val max = with(LocalDensity.current) { look.size.dp.toSp() }
                 BasicText(
                     c.value, Modifier.weight(1f, fill = false),
-                    style = TextStyle(color = if (look.poster || c.tier != Tier.OK) ink else look.c(Swatch.TEXT), fontFamily = look.font(), fontWeight = if (look.poster) FontWeight.Bold else FontWeight.Normal),
+                    style = TextStyle(color = if (look.poster || c.tier != Tier.OK) ink else look.c(Swatch.TEXT), fontFamily = look.font(look.poster), fontWeight = if (look.poster) FontWeight.Bold else FontWeight.Normal),
                     maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(minFontSize = 40.sp, maxFontSize = max),
                 )
                 if (!c.stale) c.trend.arrow?.let { a -> Icon((look.size * 0.42f).dp) { drawArrow(it, size.width, a, colorInt(ink)) } }
@@ -144,7 +150,7 @@ private fun Recheck(look: Look, left: Int?, onRecheck: (Boolean) -> Unit) {
             else -> {
                 Text(
                     if (left == 0) "Recheck now" else "Recheck in $left min",
-                    color = look.c(Swatch.TEXT), fontFamily = look.font(), fontWeight = FontWeight.Bold, fontSize = 20.sp,
+                    color = look.c(Swatch.TEXT), fontFamily = look.font(true), fontWeight = FontWeight.Bold, fontSize = 20.sp,
                 )
                 OutlinedButton({ onRecheck(false) }) { Text(if (left == 0) "Done" else "Cancel", fontFamily = look.font()) }
             }
@@ -194,7 +200,7 @@ private fun Card(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                title, Modifier.weight(1f), color = look.c(if (look.poster) Swatch.TEXT else Swatch.MUTED), fontFamily = look.font(),
+                title, Modifier.weight(1f), color = look.c(if (look.poster) Swatch.TEXT else Swatch.MUTED), fontFamily = look.font(look.poster),
                 fontWeight = if (look.poster) FontWeight.Bold else FontWeight.Normal, fontSize = if (look.poster) 19.sp else 16.sp,
             )
             if (!slot.open && summary != null) Text(summary, Modifier.padding(end = 10.dp), color = look.c(Swatch.TEXT), fontFamily = look.font(), fontSize = 17.sp)
@@ -325,7 +331,7 @@ private fun Confirm(look: Look, button: String, title: String, text: String, act
 
 @Composable
 private fun Big(look: Look, text: String) =
-    Text(text, color = look.c(Swatch.TEXT), fontFamily = look.font(), fontSize = 26.sp, fontWeight = FontWeight.Bold)
+    Text(text, color = look.c(Swatch.TEXT), fontFamily = look.font(true), fontSize = 26.sp, fontWeight = FontWeight.Bold)
 
 @Composable
 private fun Small(look: Look, text: String) = Text(text, color = look.c(Swatch.MUTED), fontFamily = look.font(), fontSize = 15.sp)
