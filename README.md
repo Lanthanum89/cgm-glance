@@ -33,7 +33,7 @@ statistics. These need more, and stay blank until the link shares it:
 
 - **Last bolus and last carbs:** the link has to share treatments. They are shown with their time, because the log can
   be some hours behind what happened (Glooko, for one, passes them on late).
-- **Insulin and carbs on board:** the feed has to send both figures, worked out by Nocturne. If the card shows
+- **Insulin and carbs on board:** each shows only when the feed sends it, worked out by Nocturne. If the card shows
   only the last bolus and carbs, check what the link shares in Nocturne. Sharing the treatments on their own is not enough, because
   the app doesn't work the figures out itself.
 - **Sensor and pod life:** these count from the sensor change and pod change logged in the feed. There is no way to set

@@ -232,12 +232,9 @@ private fun Card(
             when (slot.id) {
                 CardId.GRAPH -> GraphCard(look, s, now, view, usual) { view = it }
                 CardId.INSULIN -> {
-                    // The feed answered, but with neither on board figure: the share link isn't passing them on.
-                    val bare = insulin != null && insulin.iob == null && insulin.cob == null
-                    if (!bare) {
-                        Fact(look, "Insulin on board", iob)
-                        Fact(look, "Carbs on board", insulin?.cob?.let { "%.0f g".format(it) } ?: "None logged".takeIf { insulin?.iob != null })
-                    }
+                    // Each on board figure shows only when the feed sends it. A row with no figure said nothing useful.
+                    if (iob != null) Fact(look, "Insulin on board", iob)
+                    insulin?.cob?.let { Fact(look, "Carbs on board", "%.0f g".format(it)) }
                     // The time goes with the name and the amount stands alone, so the figures line up like every other card's.
                     val b = s.doses?.bolus
                     val carbs = s.doses?.carbs
