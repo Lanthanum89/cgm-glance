@@ -110,12 +110,20 @@ class ShotsTest {
             .copy(doses = LastDoses(Dose(1.75, now - 3 * HOUR), Dose(44.0, now - 3 * HOUR)))
     }
 
-    /** The left and top of what is lit on a black screen, from the picture itself: where the screen saver really is. */
-    private fun saverCorner(): Pair<Int, Int> {
-        val pic = inst.uiAutomation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false)
-        val px = IntArray(pic.width * pic.height).also { pic.getPixels(it, 0, pic.width, 0, 0, pic.width, pic.height) }
-        val lit = px.indices.filter { px[it] shr 8 and 0xFF > 90 }
-        return (lit.minOfOrNull { it % pic.width } ?: -1) to (lit.minOfOrNull { it / pic.width } ?: -1)
+    /** The left and top of what is lit on a black screen, from the picture itself: where the screen saver really was. */
+    private fun corner(shot: Bitmap): Pair<Int, Int> {
+        val pic = shot.copy(Bitmap.Config.ARGB_8888, false)
+        val row = IntArray(pic.width)
+        var left = pic.width
+        var top = -1
+        for (y in 0 until pic.height) {
+            pic.getPixels(row, 0, pic.width, 0, y, pic.width, 1)
+            val x = row.indexOfFirst { it shr 8 and 0xFF > 90 }
+            if (x < 0) continue
+            if (top < 0) top = y
+            if (x < left) left = x
+        }
+        return left to top
     }
 
     /** Needs animations on before the app starts, which shots.sh sees to. Started the way it is on a real phone, by leaving it alone on charge until the screen times out, and more than once. */
@@ -144,8 +152,11 @@ class ShotsTest {
                     // A new reading sets it gliding. Seen on the way, not just at both ends.
                     Thread.sleep(8000)
                     Store.show(demo(126.0, 0.0))
-                    val places = (1..12).map { Thread.sleep(300); saverCorner() }
-                    assertTrue("not gliding, at animation speed ${android.animation.ValueAnimator.getDurationScale()}: $places", places.distinct().size >= 5)
+                    // All the pictures first and the measuring after, because measuring takes longer than the glide.
+                    val began = SystemClock.uptimeMillis()
+                    val pics = List(12) { Thread.sleep(400); SystemClock.uptimeMillis() - began to inst.uiAutomation.takeScreenshot() }
+                    val places = pics.map { (at, pic) -> at to corner(pic) }
+                    assertTrue("not gliding, at animation speed ${android.animation.ValueAnimator.getDurationScale()}: $places", places.map { it.second }.distinct().size >= 5)
                     shot("13-saver-glided")
                 }
                 shell("input tap 500 500") // a touch ends it
