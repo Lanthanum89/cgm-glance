@@ -110,6 +110,31 @@ class ShotsTest {
             .copy(doses = LastDoses(Dose(1.75, now - 3 * HOUR), Dose(44.0, now - 3 * HOUR)))
     }
 
+    /** Started by Android itself, the way it would be on a charging phone, upright and sideways. */
+    @Test fun saver() {
+        Store.change { Settings(link = "https://example.invalid", nudges = false) }
+        shell("settings put secure screensaver_enabled 1")
+        shell("settings put secure screensaver_components ${context.packageName}/${SaverService::class.java.name}")
+        try {
+            for ((name, s) in listOf("in-range" to demo(126.0, 0.0), "low" to demo(61.0, -1.0), "no-data" to demo(126.0, 0.0, 22 * MIN))) {
+                for (turn in 0..1) {
+                    shell("cmd window user-rotation lock $turn")
+                    Store.show(s)
+                    shell("cmd dreams start-dreaming")
+                    Thread.sleep(4000)
+                    shot("13-saver-$name-${if (turn == 0) "upright" else "sideways"}")
+                    assertTrue("screen saver not showing", find { " ago" in it || "Last reading" in it } != null)
+                    shell("cmd dreams stop-dreaming")
+                    Thread.sleep(1500)
+                }
+            }
+        } finally {
+            shell("cmd window user-rotation free")
+            shell("settings delete secure screensaver_components")
+            Store.change { Settings() }
+        }
+    }
+
     @Test fun shots() {
         // Points at nothing (.invalid never resolves), so the made-up readings stay and the error shows.
         Store.change { it.copy(link = null) }
