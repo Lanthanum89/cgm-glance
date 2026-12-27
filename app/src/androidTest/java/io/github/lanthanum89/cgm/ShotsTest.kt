@@ -110,27 +110,39 @@ class ShotsTest {
             .copy(doses = LastDoses(Dose(1.75, now - 3 * HOUR), Dose(44.0, now - 3 * HOUR)))
     }
 
-    /** Started by Android itself, the way it would be on a charging phone, upright and sideways. */
+    /** Started the way it is on a real phone, by leaving it alone on charge until the screen times out. Upright and sideways. */
     @Test fun saver() {
         Store.change { Settings(link = "https://example.invalid", nudges = false) }
+        val timeout = String(shell("settings get system screen_off_timeout")).trim()
+        shell("locksettings set-disabled true") // so no lock screen covers the other test
+        shell("dumpsys battery set ac 1")
+        shell("settings put global stay_on_while_plugged_in 0")
         shell("settings put secure screensaver_enabled 1")
+        shell("settings put secure screensaver_activate_on_sleep 1")
         shell("settings put secure screensaver_components ${context.packageName}/${SaverService::class.java.name}")
+        shell("settings put system screen_off_timeout 5000")
+        fun showing() = find { " ago" in it || "Last reading" in it } != null
         try {
             for ((name, s) in listOf("in-range" to demo(126.0, 0.0), "low" to demo(61.0, -1.0), "no-data" to demo(126.0, 0.0, 22 * MIN))) {
                 for (turn in 0..1) {
                     shell("cmd window user-rotation lock $turn")
                     Store.show(s)
-                    shell("cmd dreams start-dreaming")
-                    Thread.sleep(4000)
+                    val by = SystemClock.uptimeMillis() + 40_000
+                    while (!showing() && SystemClock.uptimeMillis() < by) Thread.sleep(500)
                     shot("13-saver-$name-${if (turn == 0) "upright" else "sideways"}")
-                    assertTrue("screen saver not showing", find { " ago" in it || "Last reading" in it } != null)
-                    shell("cmd dreams stop-dreaming")
-                    Thread.sleep(1500)
+                    assertTrue("screen saver not showing: ${String(shell("dumpsys dreams"))}", showing())
+                    shell("input keyevent KEYCODE_WAKEUP")
+                    shell("input tap 500 500") // a touch ends it
+                    Thread.sleep(2000)
+                    assertTrue("a touch didn't end the screen saver", !showing())
                 }
             }
         } finally {
-            shell("cmd window user-rotation free")
+            shell("settings put system screen_off_timeout $timeout")
             shell("settings delete secure screensaver_components")
+            shell("dumpsys battery reset")
+            shell("cmd window user-rotation free")
+            shell("input keyevent KEYCODE_WAKEUP")
             Store.change { Settings() }
         }
     }
