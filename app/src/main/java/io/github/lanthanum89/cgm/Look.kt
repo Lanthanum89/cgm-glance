@@ -64,6 +64,14 @@ data class Look(
     fun backdrop(t: Tier): Int =
         if (poster) tier(t) else mix(color(Swatch.BG), if (t == Tier.OK) color(Swatch.G_OK) else tier(t), DARK_TINT)
 
+    /**
+     * For the screen saver, which has no tint to show the state, so the number itself does it: green in range, and this
+     * look's own amber and red. A colour that has been changed by hand is left alone.
+     */
+    fun saver() = copy(colors = colors.mapValues { (s, c) ->
+        if (s in listOf(Swatch.OK, Swatch.G_OK, Swatch.G_BAND) && c == NIGHT.color(s)) POSTER.color(Swatch.OK) else c
+    })
+
     fun toJson() = JSONObject().apply {
         put("look", if (poster) "poster" else "night")
         colors.forEach { (k, v) -> put(k.key, hex(v)) }

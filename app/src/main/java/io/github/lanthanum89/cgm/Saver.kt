@@ -164,11 +164,10 @@ private class SaverBlock(context: Context) : View(context) {
         super.onDraw(canvas)
         val now = System.currentTimeMillis()
         val wide = width.toFloat()
-        val look = Store.settings.value.night
+        val look = Store.settings.value.night.saver()
         val s = Store.snapshot.value
         val c = saverState(now)
         val ink = look.tier(c.tier)
-        val main = if (c.tier == Tier.OK) look.color(Swatch.TEXT) else ink
         val muted = look.color(Swatch.MUTED)
         fun paint(size: Float, color: Int, heavy: Boolean = false) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             this.color = color
@@ -183,7 +182,7 @@ private class SaverBlock(context: Context) : View(context) {
         canvas.drawText(c.label, 30 * u, 66 * u, paint(20f, ink, true).fit(c.label, wide - 30 * u))
 
         val arrow = c.trend.arrow.takeIf { !c.stale }
-        val value = paint(130f, main).fit(c.value, wide - if (arrow == null) 0f else 72 * u)
+        val value = paint(130f, ink).fit(c.value, wide - if (arrow == null) 0f else 72 * u)
         canvas.drawText(c.value, 0f, 132 * u - (value.ascent() + value.descent()) / 2, value)
         if (arrow != null) canvas.withTranslation(wide - 60 * u, 102 * u) { drawArrow(this, 60 * u, arrow, ink) }
 
