@@ -21,6 +21,8 @@ fun <T> List<T>.moved(from: Int, to: Int): List<T> = toMutableList().apply { add
 enum class Font(val title: String, val family: String) {
     CONDENSED("Condensed", "sans-serif-condensed"), PHONE("Phone's own", "sans-serif"), LIGHT("Light", "sans-serif-light"),
     SERIF("Serif", "serif"), MONO("Mono", "monospace"), TYPEWRITER("Typewriter", "serif-monospace"), HANDWRITTEN("Handwritten", "casual"),
+    EASY("Easy to read", "sans-serif"), ROUNDED("Rounded", "sans-serif"), GEOMETRIC("Geometric", "sans-serif"),
+    TECHNICAL("Technical", "sans-serif"), DIGITAL("Digital", "sans-serif"),
 }
 
 enum class Mode(val title: String) {

@@ -173,6 +173,15 @@ class ShotsTest {
                 File(dir, "14-saver-$name-$shape.png").outputStream().use { pic.compress(Bitmap.CompressFormat.PNG, 90, it) }
             }
         }
+        // Every font
+        Store.show(demo(88.0, -8.0))
+        for (f in Font.entries) {
+            Store.change { it.withFont(f) }
+            val pic = Bitmap.createBitmap(1080, 2400, Bitmap.Config.ARGB_8888)
+            inst.runOnMainSync { SaverView(context).apply { layout(0, 0, 1080, 2400) }.draw(android.graphics.Canvas(pic)) }
+            File(dir, "15-font-${f.name.lowercase()}.png").outputStream().use { pic.compress(Bitmap.CompressFormat.PNG, 90, it) }
+        }
+        Store.change { it.withFont(Look.POSTER.font) }
         // With carbs on board too, at both ends of the size setting
         Store.show(demo(126.0, 0.0).let { it.copy(insulin = it.insulin?.copy(cob = 12.0)) })
         for (size in listOf(SAVER_SIZES.first, SAVER_SIZES.last)) {
