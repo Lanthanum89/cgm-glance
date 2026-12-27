@@ -118,13 +118,13 @@ class ShotsTest {
         return (lit.minOfOrNull { it % pic.width } ?: -1) to (lit.minOfOrNull { it / pic.width } ?: -1)
     }
 
-    /** Started the way it is on a real phone, by leaving it alone on charge until the screen times out, and more than once. */
+    /** Needs animations on before the app starts, which shots.sh sees to. Started the way it is on a real phone, by leaving it alone on charge until the screen times out, and more than once. */
     @Test fun saver() {
         Store.change { Settings(link = "https://example.invalid", nudges = false) }
         fun read(cmd: String) = String(shell(cmd)).trim()
         val changes = mapOf(
             "global stay_on_while_plugged_in" to "0", "secure screensaver_enabled" to "1", "secure screensaver_activate_on_sleep" to "1",
-            "secure screensaver_components" to "${context.packageName}/${SaverService::class.java.name}", "system screen_off_timeout" to "5000", "global animator_duration_scale" to "1",
+            "secure screensaver_components" to "${context.packageName}/${SaverService::class.java.name}", "system screen_off_timeout" to "5000",
         )
         val before = changes.mapValues { (k, _) -> read("settings get $k") }
         val unlocked = read("locksettings get-disabled")
