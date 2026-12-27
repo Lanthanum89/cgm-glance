@@ -49,11 +49,17 @@ data class Snapshot(
     /** When the sensor went on, as logged in the feed: the later of its sensor change and sensor start. The pod's is podFeed. */
     val sensorStart: Long? get() = sensorFeed.maxOrNull()
 
+    /** Insulin and carbs on board, only while they are up to date. An old figure must never look current. */
+    fun onBoard(now: Long): Insulin? = insulin?.takeIf { now - it.at < STALE_MS && now - fetchedAt < STALE_MS }
+
     fun current(now: Long): Current {
         val c = current(readings, band, now)
         return if (readings.isEmpty() && fetchedAt == 0L && error == null) c.copy(label = "Loading") else c
     }
 }
+
+/** How much of the screen the screen saver fills, in percent. At the most, it still has a little room to move. */
+val SAVER_SIZES = 40..84
 
 data class Settings(
     val link: String? = null,
@@ -63,6 +69,7 @@ data class Settings(
     val recheckAt: Long? = null,
     val nudges: Boolean = true,
     val units: Units = Units.MMOL,
+    val saverSize: Int = 74,
 ) {
     /** One font for both looks, so a choice made in the day carries on at night. */
     fun withFont(f: Font) = copy(poster = poster.copy(font = f), night = night.copy(font = f))
@@ -99,6 +106,7 @@ object Store {
             night = look("night", Look.NIGHT),
             recheckAt = time("recheck"),
             nudges = prefs.getBoolean("nudges", true),
+            saverSize = prefs.getInt("saverSize", 74).coerceIn(SAVER_SIZES),
             units = Units.entries.find { it.name == prefs.getString("units", null) } ?: Units.MMOL,
         ).let { it.withFont(it.poster.font) }
         units = _settings.value.units
@@ -120,6 +128,7 @@ object Store {
             putString("night", s.night.toJson().toString())
             putLong("recheck", s.recheckAt ?: 0)
             putBoolean("nudges", s.nudges)
+            putInt("saverSize", s.saverSize)
         }
         if (s.link != before.link) show(Snapshot()) // never show one feed's readings under another
     }

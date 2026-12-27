@@ -23,7 +23,7 @@ The readings in these pictures are made up.
 - **Time in range:** today, last night (22:00 to 07:00) and the last 7 days, each with the share of readings under 3.9. That share turns red at 4% or more, because the usual target is less than 4%.
 - **Cards you can fold, hide and drag into order:** graph, last bolus and carbs with insulin and carbs on board, time in range, sensor life, pod life, delta, and statistics (average, variation and time in each zone, with GMI and estimated HbA1c on the 7 days view).
 - **Make it your own:** one of seven fonts, reading size, graph length and style, and every colour. A look can be copied and pasted as text.
-- **Screen saver:** the reading, graph and time while the phone charges, always in the Dark look, dimmed from sunset to sunrise. It glides slowly to a new place every 90 seconds, and with each reading, so it doesn't burn in. A touch closes it.
+- **Screen saver:** the reading, graph and time, with insulin and carbs on board if the feed sends them, while the phone charges, always in the Dark look, dimmed from sunset to sunrise. It glides slowly to a new place every 90 seconds, and with each reading, so it doesn't burn in. Its size can be changed in Settings. A touch closes it.
 - **Nudges:** low, low soon, dropping fast, very high, no readings for 30 minutes, and pod changes. They can be turned off.
 - **Recheck timer:** a reminder 15 minutes after treating. The button to start it only appears when the reading is out of range.
 

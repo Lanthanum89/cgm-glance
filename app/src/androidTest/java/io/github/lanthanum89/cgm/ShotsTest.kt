@@ -168,6 +168,14 @@ class ShotsTest {
                 File(dir, "14-saver-$name-$shape.png").outputStream().use { pic.compress(Bitmap.CompressFormat.PNG, 90, it) }
             }
         }
+        // With carbs on board too, at both ends of the size setting
+        Store.show(demo(126.0, 0.0).let { it.copy(insulin = it.insulin?.copy(cob = 12.0)) })
+        for (size in listOf(SAVER_SIZES.first, SAVER_SIZES.last)) {
+            Store.change { it.copy(saverSize = size) }
+            val pic = Bitmap.createBitmap(1080, 2400, Bitmap.Config.ARGB_8888)
+            inst.runOnMainSync { SaverView(context).apply { layout(0, 0, 1080, 2400) }.draw(android.graphics.Canvas(pic)) }
+            File(dir, "14-saver-size-$size.png").outputStream().use { pic.compress(Bitmap.CompressFormat.PNG, 90, it) }
+        }
         Store.change { Settings() }
     }
 
@@ -230,7 +238,7 @@ class ShotsTest {
             shot("07-folded")
             shell("input tap 960 190") // Settings, top right
             shot("08-settings-1")
-            for (k in 2..4) {
+            for (k in 2..6) {
                 shell("input swipe 500 1900 500 500 600")
                 shot("08-settings-$k")
                 if (k == 2) {
@@ -243,6 +251,24 @@ class ShotsTest {
                     assertEquals(before.moved(0, 2), Store.settings.value.poster.cards.map { it.id })
                 }
             }
+        }
+        // The button that opens Android's own screen saver page
+        ActivityScenario.launch(MainActivity::class.java).use {
+            shell("input tap 960 190")
+            Thread.sleep(1500)
+            var button: AccessibilityNodeInfo? = null
+            for (k in 1..8) {
+                button = find { it == "Screen saver settings" }?.takeIf { n -> Rect().also(n::getBoundsInScreen).let { r -> r.height() > 20 && r.bottom < 2200 } }
+                if (button != null) break
+                shell("input swipe 500 1700 500 700 600")
+                Thread.sleep(800)
+            }
+            val at = Rect().also { r -> checkNotNull(button) { "no screen saver button" }.getBoundsInScreen(r) }
+            shell("input tap ${at.centerX()} ${at.centerY()}")
+            shot("08-settings-saver-page")
+            assertEquals("com.android.settings", inst.uiAutomation.rootInActiveWindow?.packageName?.toString())
+            shell("input keyevent KEYCODE_BACK")
+            Thread.sleep(1000)
         }
         // The same screen in mg/dL, every card open
         Store.change { it.copy(units = Units.MGDL, mode = Mode.POSTER, poster = Look.POSTER.copy(cards = Look.POSTER.cards.map { c -> c.copy(open = true) })) }

@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -49,12 +51,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.runtime.mutableFloatStateOf
@@ -183,7 +188,7 @@ fun SettingsScreen(s: Settings, onBack: () -> Unit, onLink: (String) -> Unit) {
         }
 
         Heading("Screen saver")
-        ScreenSaver()
+        ScreenSaver(s.saverSize)
 
         Heading("Feed")
         OutlinedButton({ changingLink = true }) { Text("Change share link") }
@@ -278,7 +283,7 @@ private fun ColourRow(look: Look, sw: Swatch, onChange: (Int) -> Unit) {
 
 /** Android only lets the person choose a screen saver, so this opens the place to do it. */
 @Composable
-private fun ScreenSaver() {
+private fun ScreenSaver(size: Int) {
     val context = LocalContext.current
     var missing by remember { mutableStateOf(false) }
     Body("Shows the reading, graph and time while the phone charges, in the Dark look. Choose Glucose in Android's screen saver settings.")
@@ -290,6 +295,18 @@ private fun ScreenSaver() {
         }
     }) { Text("Screen saver settings") }
     if (missing) Body("This phone doesn't offer screen saver settings.")
+    Body("Size. Smaller leaves it more room to move, which is kinder to the screen.")
+    Slider(
+        size.toFloat(), { v -> Store.change { it.copy(saverSize = v.roundToInt()) } }, Modifier.semantics { contentDescription = "Screen saver size" },
+        valueRange = SAVER_SIZES.first.toFloat()..SAVER_SIZES.last.toFloat(),
+    )
+    // The real thing, small, in the shape of this phone.
+    val screen = LocalWindowInfo.current.containerSize
+    AndroidView(
+        { SaverView(it) },
+        Modifier.height(200.dp).aspectRatio(screen.width.coerceAtLeast(1).toFloat() / screen.height.coerceAtLeast(1), matchHeightConstraintsFirst = true)
+            .border(1.dp, MaterialTheme.colorScheme.outline).clearAndSetSemantics { contentDescription = "Preview of the screen saver" },
+    )
 }
 
 @Composable
