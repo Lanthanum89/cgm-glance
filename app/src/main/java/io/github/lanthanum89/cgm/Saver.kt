@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Rect
 import android.service.dreams.DreamService
 import android.view.View
 import android.widget.FrameLayout
@@ -178,7 +179,11 @@ private class SaverBlock(context: Context) : View(context) {
 
         val arrow = c.trend.arrow.takeIf { !c.stale }
         val value = paint(130f, ink).fit(c.value, wide - if (arrow == null) 0f else 72 * u)
-        canvas.drawText(c.value, 0f, 132 * u - (value.ascent() + value.descent()) / 2, value)
+        // Centred on the digits themselves, because fonts differ in how much space they leave above and below.
+        val digits = Rect().also { value.getTextBounds("0123456789", 0, 10, it) }
+        if (digits.height() > 100 * u) value.textSize *= 100 * u / digits.height()
+        value.getTextBounds("0123456789", 0, 10, digits)
+        canvas.drawText(c.value, 0f, 132 * u - digits.exactCenterY(), value)
         if (arrow != null) canvas.withTranslation(wide - 60 * u, 102 * u) { drawArrow(this, 60 * u, arrow, ink) }
 
         val sub = subLine(c, now)

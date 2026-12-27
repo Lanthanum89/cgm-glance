@@ -327,7 +327,11 @@ class ShotsTest {
                 assertTrue("pinch did nothing: $zoomed", zoomed.startsWith("Graph from"))
                 shell("input swipe 400 $y 800 $y 500")
                 shot("$n-3-dragged")
-                assertTrue("drag did nothing", graph().contentDescription.toString() != zoomed)
+                // What a screen reader is told can trail the screen, so it gets a few seconds to catch up.
+                val by = SystemClock.uptimeMillis() + 5000
+                fun words() = graph().also { it.refresh() }.contentDescription.toString()
+                while (words() == zoomed && SystemClock.uptimeMillis() < by) Thread.sleep(250)
+                assertTrue("drag did nothing", words() != zoomed)
             }
         }
         shell("dumpsys deviceidle whitelist -${context.packageName}")
