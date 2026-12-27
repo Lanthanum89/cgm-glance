@@ -145,18 +145,6 @@ class GlucoseTest {
         assertNull(parsePodStart("""{"cage":{"found":false,"treatmentDate":4}}""", "cage"))
     }
 
-    @Test fun onBoardLineShowsOnlyWhatTheFeedSentAndOnlyWhileFresh() {
-        assertEquals("1.25 U, 12 g carbs on board", Insulin(1.25, 12.0, 0).line)
-        assertEquals("1.25 U on board", Insulin(1.25, null, 0).line)
-        assertEquals("12 g carbs on board", Insulin(null, 12.0, 0).line)
-        assertNull(Insulin(null, null, 0).line)
-        val now = DAY
-        val i = Insulin(1.0, null, now - 14 * MIN)
-        assertEquals(i, Snapshot(insulin = i, fetchedAt = now).onBoard(now))
-        assertNull(Snapshot(insulin = i, fetchedAt = now).onBoard(now + MIN))
-        assertNull(Snapshot(insulin = i.copy(at = now), fetchedAt = now - 15 * MIN).onBoard(now))
-    }
-
     @Test fun parsesInsulin() {
         assertEquals(Insulin(1.25, null, 5), parseInsulin("""{"iob":{"iob":1.25,"timestamp":5},"cob":{}}""", 9))
         assertEquals(Insulin(null, 12.0, 9), parseInsulin("""{"iob":{"iob":"1"},"cob":{"cob":12}}""", 9))

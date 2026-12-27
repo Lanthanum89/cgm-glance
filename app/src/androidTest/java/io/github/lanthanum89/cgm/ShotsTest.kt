@@ -182,8 +182,8 @@ class ShotsTest {
             File(dir, "15-font-${f.name.lowercase()}.png").outputStream().use { pic.compress(Bitmap.CompressFormat.PNG, 90, it) }
         }
         Store.change { it.withFont(Look.POSTER.font) }
-        // With carbs on board too, at both ends of the size setting
-        Store.show(demo(126.0, 0.0).let { it.copy(insulin = it.insulin?.copy(cob = 12.0)) })
+        // Both ends of the size setting
+        Store.show(demo(126.0, 0.0))
         for (size in listOf(SAVER_SIZES.first, SAVER_SIZES.last)) {
             Store.change { it.copy(saverSize = size) }
             val pic = Bitmap.createBitmap(1080, 2400, Bitmap.Config.ARGB_8888)

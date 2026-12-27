@@ -49,11 +49,7 @@ fun parseSensorStarts(body: String): List<Long> {
     return listOfNotNull(found(s.optJSONObject("Sensor Change")), found(s.optJSONObject("Sensor Start")))
 }
 
-data class Insulin(val iob: Double?, val cob: Double?, val at: Long) {
-    /** Both figures in one line, or whichever the feed sent. Null when it sent neither. */
-    val line: String? get() = listOfNotNull(iob?.let { "%.2f U".format(it) }, cob?.let { "%.0f g carbs".format(it) })
-        .takeIf { it.isNotEmpty() }?.joinToString(", ", postfix = " on board")
-}
+data class Insulin(val iob: Double?, val cob: Double?, val at: Long)
 
 /** Insulin and carbs on board, as worked out by the server. */
 fun parseInsulin(body: String, now: Long): Insulin {

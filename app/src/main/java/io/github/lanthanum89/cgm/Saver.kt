@@ -94,7 +94,7 @@ class SaverView(context: Context) : FrameLayout(context) {
     private fun refresh() {
         setBackgroundColor(Store.settings.value.night.color(Swatch.BG))
         block.refresh()
-        requestLayout() // the size setting, or whether there is a line for what is on board, may have changed
+        requestLayout() // the size setting may have changed
     }
 
     // Moved by its translation, so a glide never has to draw the graph again.
@@ -127,10 +127,9 @@ class SaverView(context: Context) : FrameLayout(context) {
         val part = Store.settings.value.saverSize / 100f
         val w = (right - left) * part
         val h = (bottom - top) * part
-        val tall = block.tall
-        val u = min(w / 320, h / tall)
+        val u = min(w / 320, h / 350)
         block.u = u
-        block.layout(0, 0, min(w, 480 * u).toInt(), (tall * u).toInt())
+        block.layout(0, 0, min(w, 480 * u).toInt(), (350 * u).toInt())
         place()
     }
 }
@@ -147,16 +146,12 @@ private fun saverState(now: Long): Current {
 @SuppressLint("ViewConstructor") // only ever made here, not from a layout file
 private class SaverBlock(context: Context) : View(context) {
     var u = 1f
-    private var onBoard: String? = null
-    val tall get() = if (onBoard == null) 350 else 376 // in u
 
     fun refresh() {
         val now = System.currentTimeMillis()
         val c = saverState(now)
-        onBoard = Store.snapshot.value.onBoard(now)?.line
         contentDescription = "${clock(now)}. " + if (c.stale) "${c.label}. ${subLine(c, now)}"
         else "${c.value} ${units.spoken}, ${c.trend.arrow?.words ?: "no trend yet"}. ${c.label}. ${subLine(c, now)}"
-        onBoard?.let { contentDescription = "$contentDescription. $it" }
         invalidate()
     }
 
@@ -188,7 +183,6 @@ private class SaverBlock(context: Context) : View(context) {
 
         val sub = subLine(c, now)
         canvas.drawText(sub, 0f, 208 * u, paint(17f, muted).fit(sub, wide))
-        onBoard?.let { canvas.drawText(it, 0f, 234 * u, paint(17f, muted).fit(it, wide)) }
-        canvas.withTranslation(0f, (tall - 126) * u) { drawGraph(this, wide, 126 * u, u, look, s.readings, s.band, now, GraphView(look.hours * HOUR)) }
+        canvas.withTranslation(0f, 224 * u) { drawGraph(this, wide, 126 * u, u, look, s.readings, s.band, now, GraphView(look.hours * HOUR)) }
     }
 }

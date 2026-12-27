@@ -49,9 +49,6 @@ data class Snapshot(
     /** When the sensor went on, as logged in the feed: the later of its sensor change and sensor start. The pod's is podFeed. */
     val sensorStart: Long? get() = sensorFeed.maxOrNull()
 
-    /** Insulin and carbs on board, only while they are up to date. An old figure must never look current. */
-    fun onBoard(now: Long): Insulin? = insulin?.takeIf { now - it.at < STALE_MS && now - fetchedAt < STALE_MS }
-
     fun current(now: Long): Current {
         val c = current(readings, band, now)
         return if (readings.isEmpty() && fetchedAt == 0L && error == null) c.copy(label = "Loading") else c

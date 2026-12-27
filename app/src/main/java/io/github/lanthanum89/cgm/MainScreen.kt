@@ -194,7 +194,7 @@ private fun Card(
     val pod = s.podFeed
     val sensorLife = sensorLife(sensor, now)
     val podLife = podLife(pod, now)
-    val insulin = s.onBoard(now)
+    val insulin = s.insulin?.takeIf { now - it.at < STALE_MS && now - s.fetchedAt < STALE_MS }
     val iob = insulin?.iob?.let { "%.2f U".format(it) }
     val bolus = s.doses?.bolus?.let { "%.2f U at %s".format(it.amount, recentClock(it.t, now)) } // only for the folded card
     val (title, summary) = when (slot.id) {
