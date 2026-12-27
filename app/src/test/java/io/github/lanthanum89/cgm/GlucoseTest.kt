@@ -264,14 +264,14 @@ class GlucoseTest {
         check("2026-12-21", "08:15", "15:55")
     }
 
-    @Test fun screenSaverDriftsInSmallStepsAndStaysInItsRoom() {
-        val spots = (0L..2 * 11 * 17).map { drift(it * MIN) }
-        for ((x, y) in spots) assertTrue(x in 0f..1f && y in 0f..1f)
-        for ((a, b) in spots.zipWithNext()) {
-            assertTrue(a != b)
-            assertTrue(kotlin.math.abs(a.first - b.first) < 0.1f && kotlin.math.abs(a.second - b.second) < 0.1f)
+    @Test fun screenSaverGlidesAFairWayAndUsesAllItsRoom() {
+        val random = kotlin.random.Random(1)
+        val spots = generateSequence(Spot(0f, 1f)) { nextSpot(it, random) }.take(2000).toList()
+        for ((a, b) in spots.zipWithNext()) assertTrue(kotlin.math.hypot(a.across - b.across, a.down - b.down) in 0.25f..0.5f)
+        for (way in listOf(spots.map { it.across }, spots.map { it.down })) {
+            assertTrue(way.all { it in 0f..1f })
+            // No tenth of the room gets more than twice its share.
+            assertTrue(way.groupingBy { (it * 10).toInt().coerceAtMost(9) }.eachCount().let { it.size == 10 && it.values.max() < 400 })
         }
-        assertEquals(1f, spots.maxOf { it.first })
-        assertEquals(0f, spots.minOf { it.second })
     }
 }

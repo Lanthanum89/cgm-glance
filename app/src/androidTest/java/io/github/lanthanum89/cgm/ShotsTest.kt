@@ -116,7 +116,7 @@ class ShotsTest {
         fun read(cmd: String) = String(shell(cmd)).trim()
         val changes = mapOf(
             "global stay_on_while_plugged_in" to "0", "secure screensaver_enabled" to "1", "secure screensaver_activate_on_sleep" to "1",
-            "secure screensaver_components" to "${context.packageName}/${SaverService::class.java.name}", "system screen_off_timeout" to "5000",
+            "secure screensaver_components" to "${context.packageName}/${SaverService::class.java.name}", "system screen_off_timeout" to "5000", "global animator_duration_scale" to "1",
         )
         val before = changes.mapValues { (k, _) -> read("settings get $k") }
         val unlocked = read("locksettings get-disabled")
@@ -132,6 +132,17 @@ class ShotsTest {
                 while (!showing() && SystemClock.uptimeMillis() < by) Thread.sleep(500)
                 shot("13-saver-$round")
                 assertTrue("screen saver not showing: ${String(shell("dumpsys dreams"))}\n${String(shell("dumpsys power"))}", showing())
+                if (round == 1) {
+                    // A new reading sets it gliding. Seen on the way, not just at both ends.
+                    Thread.sleep(8000)
+                    Store.show(demo(126.0, 0.0))
+                    val places = (1..12).mapNotNull {
+                        Thread.sleep(500)
+                        find { " ago" in it }?.let { n -> n.refresh(); Rect().also(n::getBoundsInScreen) }
+                    }
+                    assertTrue("not gliding: $places", places.distinct().size >= 5)
+                    shot("13-saver-glided")
+                }
                 shell("input tap 500 500") // a touch ends it
                 Thread.sleep(2000)
                 assertTrue("a touch didn't end the screen saver", !showing())
