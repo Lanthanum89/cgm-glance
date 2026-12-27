@@ -107,7 +107,9 @@ private fun drawSaver(canvas: Canvas, w: Float, h: Float, now: Long) {
     fun Paint.fit(text: String, room: Float) = apply { measureText(text).let { if (it > room) textSize *= room / it } }
 
     val (across, down) = drift(now)
-    canvas.withTranslation((w - wide) * across, (h - 350 * u) * down) {
+    // Never nearer than this to an edge, however far it has drifted.
+    val edge = 0.05f
+    canvas.withTranslation(w * edge + (w * (1 - 2 * edge) - wide) * across, h * edge + (h * (1 - 2 * edge) - 350 * u) * down) {
         drawText(clock(now), 0f, 24 * u, paint(28f, muted))
 
         withTranslation(0f, 48 * u) { drawIcon(this, 22 * u, c.tier == Tier.OK, ink) }

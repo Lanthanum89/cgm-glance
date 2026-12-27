@@ -110,7 +110,7 @@ class ShotsTest {
             .copy(doses = LastDoses(Dose(1.75, now - 3 * HOUR), Dose(44.0, now - 3 * HOUR)))
     }
 
-    /** Started the way it is on a real phone, by leaving it alone on charge until the screen times out. Upright and sideways. */
+    /** Started the way it is on a real phone, by leaving it alone on charge until the screen times out, and more than once. */
     @Test fun saver() {
         Store.change { Settings(link = "https://example.invalid", nudges = false) }
         val timeout = String(shell("settings get system screen_off_timeout")).trim()
@@ -123,28 +123,40 @@ class ShotsTest {
         shell("settings put system screen_off_timeout 5000")
         fun showing() = find { " ago" in it || "Last reading" in it } != null
         try {
-            for ((name, s) in listOf("in-range" to demo(126.0, 0.0), "low" to demo(61.0, -1.0), "no-data" to demo(126.0, 0.0, 22 * MIN))) {
-                for (turn in 0..1) {
-                    shell("cmd window user-rotation lock $turn")
-                    Store.show(s)
-                    val by = SystemClock.uptimeMillis() + 40_000
-                    while (!showing() && SystemClock.uptimeMillis() < by) Thread.sleep(500)
-                    shot("13-saver-$name-${if (turn == 0) "upright" else "sideways"}")
-                    assertTrue("screen saver not showing: ${String(shell("dumpsys dreams"))}", showing())
-                    shell("input keyevent KEYCODE_WAKEUP")
-                    shell("input tap 500 500") // a touch ends it
-                    Thread.sleep(2000)
-                    assertTrue("a touch didn't end the screen saver", !showing())
+            Store.show(demo(126.0, 0.0))
+            for (round in 1..4) {
+                val by = SystemClock.uptimeMillis() + 40_000
+                while (!showing() && SystemClock.uptimeMillis() < by) Thread.sleep(500)
+                shot("13-saver-$round")
+                if (!showing()) {
+                    val power = String(shell("dumpsys power")).lines().filter { l -> listOf("mWakefulness", "UserActivity", "Timeout", "WAKE_LOCK", "Dream", "mStayOn", "mIsPowered", "mBatteryLevel").any { it in l } }
+                    throw AssertionError("screen saver not showing, round $round:\n${power.joinToString("\n")}\n${String(shell("logcat -d -s DreamManagerService DreamController PowerManagerService DreamService SaverService")).lines().takeLast(40).joinToString("\n")}")
                 }
+                shell("input tap 500 500") // a touch ends it
+                Thread.sleep(2000)
+                assertTrue("a touch didn't end the screen saver", !showing())
             }
         } finally {
             shell("settings put system screen_off_timeout $timeout")
             shell("settings delete secure screensaver_components")
             shell("dumpsys battery reset")
-            shell("cmd window user-rotation free")
             shell("input keyevent KEYCODE_WAKEUP")
             Store.change { Settings() }
         }
+    }
+
+    /** The screen saver in each state and shape, drawn straight to a picture, because Android decides which way up it really shows. */
+    @Test fun saverShapes() {
+        Store.change { Settings(link = "https://example.invalid") }
+        for ((name, s) in listOf("in-range" to demo(126.0, 0.0), "very-high" to demo(263.0, 6.0), "low-soon" to demo(88.0, -8.0), "no-data" to demo(126.0, 0.0, 22 * MIN))) {
+            Store.show(s)
+            for ((shape, w, h) in listOf(Triple("upright", 1080, 2400), Triple("sideways", 2400, 1080), Triple("tablet", 2560, 1600))) {
+                val pic = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                inst.runOnMainSync { SaverView(context).apply { layout(0, 0, w, h) }.draw(android.graphics.Canvas(pic)) }
+                File(dir, "14-saver-$name-$shape.png").outputStream().use { pic.compress(Bitmap.CompressFormat.PNG, 90, it) }
+            }
+        }
+        Store.change { Settings() }
     }
 
     @Test fun shots() {
