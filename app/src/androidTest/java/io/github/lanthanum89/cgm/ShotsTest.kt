@@ -110,6 +110,14 @@ class ShotsTest {
             .copy(doses = LastDoses(Dose(1.75, now - 3 * HOUR), Dose(44.0, now - 3 * HOUR)))
     }
 
+    /** The left and top of what is lit on a black screen, from the picture itself: where the screen saver really is. */
+    private fun saverCorner(): Pair<Int, Int> {
+        val pic = inst.uiAutomation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false)
+        val px = IntArray(pic.width * pic.height).also { pic.getPixels(it, 0, pic.width, 0, 0, pic.width, pic.height) }
+        val lit = px.indices.filter { px[it] shr 8 and 0xFF > 90 }
+        return (lit.minOfOrNull { it % pic.width } ?: -1) to (lit.minOfOrNull { it / pic.width } ?: -1)
+    }
+
     /** Started the way it is on a real phone, by leaving it alone on charge until the screen times out, and more than once. */
     @Test fun saver() {
         Store.change { Settings(link = "https://example.invalid", nudges = false) }
@@ -136,11 +144,8 @@ class ShotsTest {
                     // A new reading sets it gliding. Seen on the way, not just at both ends.
                     Thread.sleep(8000)
                     Store.show(demo(126.0, 0.0))
-                    val places = (1..12).mapNotNull {
-                        Thread.sleep(500)
-                        find { " ago" in it }?.let { n -> n.refresh(); Rect().also(n::getBoundsInScreen) }
-                    }
-                    assertTrue("not gliding: $places", places.distinct().size >= 5)
+                    val places = (1..12).map { Thread.sleep(300); saverCorner() }
+                    assertTrue("not gliding, at animation speed ${android.animation.ValueAnimator.getDurationScale()}: $places", places.distinct().size >= 5)
                     shot("13-saver-glided")
                 }
                 shell("input tap 500 500") // a touch ends it
