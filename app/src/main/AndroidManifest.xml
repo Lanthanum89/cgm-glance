@@ -37,6 +37,17 @@
                 android:value="Fetches a glucose reading every 5 minutes and shows it in a notification and widget" />
         </service>
 
+        <service
+            android:name=".SaverService"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_DREAM_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.dreams.DreamService" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </service>
+
         <receiver android:name=".TickReceiver" android:exported="false" />
         <receiver android:name=".RecheckReceiver" android:exported="false" />
         <receiver android:name=".StartReceiver" android:exported="false">

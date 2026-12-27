@@ -107,12 +107,7 @@ private fun Hero(look: Look, c: Current, now: Long, onSettings: () -> Unit) {
     val tier = Color(look.tier(c.tier))
     val ink = if (look.poster) Color(inkOn(look.tier(c.tier))) else tier
     val quiet = if (look.poster) ink else look.c(Swatch.MUTED)
-    val ago = c.reading?.let { duration(now - it.t) }
-    val sub = when {
-        c.reading == null -> ""
-        c.stale -> "Last reading ${show(c.reading.mgdl)} at ${dayClock(c.reading.t)}"
-        else -> listOfNotNull(c.trend.delta?.let { "${signed(it)} ${units.label}" }, "$ago ago").joinToString(", ")
-    }
+    val sub = subLine(c, now)
     Column(
         Modifier.fillMaxWidth().background(Color(look.backdrop(c.tier)))
             .padding(start = 20.dp, end = 20.dp, bottom = 18.dp)

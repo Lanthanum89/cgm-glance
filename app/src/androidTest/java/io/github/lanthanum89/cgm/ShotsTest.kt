@@ -110,6 +110,56 @@ class ShotsTest {
             .copy(doses = LastDoses(Dose(1.75, now - 3 * HOUR), Dose(44.0, now - 3 * HOUR)))
     }
 
+    /** Started the way it is on a real phone, by leaving it alone on charge until the screen times out, and more than once. */
+    @Test fun saver() {
+        Store.change { Settings(link = "https://example.invalid", nudges = false) }
+        fun read(cmd: String) = String(shell(cmd)).trim()
+        val changes = mapOf(
+            "global stay_on_while_plugged_in" to "0", "secure screensaver_enabled" to "1", "secure screensaver_activate_on_sleep" to "1",
+            "secure screensaver_components" to "${context.packageName}/${SaverService::class.java.name}", "system screen_off_timeout" to "5000",
+        )
+        val before = changes.mapValues { (k, _) -> read("settings get $k") }
+        val unlocked = read("locksettings get-disabled")
+        shell("locksettings set-disabled true") // so no lock screen covers the other test
+        shell("dumpsys battery set ac 1")
+        for ((k, v) in changes) shell("settings put $k $v")
+        fun showing() = find { " ago" in it || "Last reading" in it } != null
+        try {
+            Store.show(demo(126.0, 0.0))
+            // Twice, not more: Android takes two quick touches on a dimming screen to mean it is in use, and then holds it on for minutes.
+            for (round in 1..2) {
+                val by = SystemClock.uptimeMillis() + 40_000
+                while (!showing() && SystemClock.uptimeMillis() < by) Thread.sleep(500)
+                shot("13-saver-$round")
+                assertTrue("screen saver not showing: ${String(shell("dumpsys dreams"))}\n${String(shell("dumpsys power"))}", showing())
+                shell("input tap 500 500") // a touch ends it
+                Thread.sleep(2000)
+                assertTrue("a touch didn't end the screen saver", !showing())
+            }
+        } finally {
+            for ((k, v) in before) shell(if (v == "null") "settings delete $k" else "settings put $k $v")
+            shell("dumpsys battery reset")
+            shell("input keyevent KEYCODE_WAKEUP")
+            if (unlocked == "false") shell("locksettings set-disabled false")
+            Store.change { Settings() }
+        }
+        assertEquals("phone settings not put back", before, changes.mapValues { (k, _) -> read("settings get $k") })
+    }
+
+    /** The screen saver in each state and shape, drawn straight to a picture, because Android decides which way up it really shows. */
+    @Test fun saverShapes() {
+        Store.change { Settings(link = "https://example.invalid") }
+        for ((name, s) in listOf("in-range" to demo(126.0, 0.0), "very-high" to demo(263.0, 6.0), "low-soon" to demo(88.0, -8.0), "no-data" to demo(126.0, 0.0, 22 * MIN))) {
+            Store.show(s)
+            for ((shape, w, h) in listOf(Triple("upright", 1080, 2400), Triple("sideways", 2400, 1080), Triple("tablet", 2560, 1600))) {
+                val pic = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                inst.runOnMainSync { SaverView(context).apply { layout(0, 0, w, h) }.draw(android.graphics.Canvas(pic)) }
+                File(dir, "14-saver-$name-$shape.png").outputStream().use { pic.compress(Bitmap.CompressFormat.PNG, 90, it) }
+            }
+        }
+        Store.change { Settings() }
+    }
+
     @Test fun shots() {
         // Points at nothing (.invalid never resolves), so the made-up readings stay and the error shows.
         Store.change { it.copy(link = null) }

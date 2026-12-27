@@ -313,6 +313,15 @@ fun recheckLeft(startedAt: Long?, now: Long): Int? {
 }
 
 /**
+ * Where the screen saver sits in its spare room, each way from 0 to 1. It moves a small step a minute, there and back,
+ * and the two ways take different times, so it doesn't keep to one path.
+ */
+fun drift(now: Long): Pair<Float, Float> {
+    fun there(minutes: Int) = ((now / MIN) % (2 * minutes)).let { if (it <= minutes) it else 2 * minutes - it } / minutes.toFloat()
+    return there(11) to there(17)
+}
+
+/**
  * True between sunset and sunrise. Worked out for the middle of England, so the app needs no location permission.
  * Elsewhere in the UK it is up to about half an hour out. Standard low precision sun position formula.
  */

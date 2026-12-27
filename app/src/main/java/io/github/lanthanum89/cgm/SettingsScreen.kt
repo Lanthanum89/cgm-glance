@@ -1,8 +1,11 @@
 package io.github.lanthanum89.cgm
 
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.provider.Settings.ACTION_DREAM_SETTINGS
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -179,6 +182,9 @@ fun SettingsScreen(s: Settings, onBack: () -> Unit, onLink: (String) -> Unit) {
             Switch(s.nudges, null)
         }
 
+        Heading("Screen saver")
+        ScreenSaver()
+
         Heading("Feed")
         OutlinedButton({ changingLink = true }) { Text("Change share link") }
     }
@@ -268,6 +274,22 @@ private fun ColourRow(look: Look, sw: Swatch, onChange: (Int) -> Unit) {
             singleLine = true, isError = parseHex(text) == null,
         )
     }
+}
+
+/** Android only lets the person choose a screen saver, so this opens the place to do it. */
+@Composable
+private fun ScreenSaver() {
+    val context = LocalContext.current
+    var missing by remember { mutableStateOf(false) }
+    Body("Shows the reading, graph and time while the phone charges, in the Dark look. Choose Glucose in Android's screen saver settings.")
+    OutlinedButton({
+        try {
+            context.startActivity(Intent(ACTION_DREAM_SETTINGS))
+        } catch (_: ActivityNotFoundException) {
+            missing = true
+        }
+    }) { Text("Screen saver settings") }
+    if (missing) Body("This phone doesn't offer screen saver settings.")
 }
 
 @Composable

@@ -38,6 +38,13 @@ fun dayClock(t: Long): String = SimpleDateFormat("EEE HH:mm", Locale.UK).format(
 /** Just the time for something in the last 20 hours, with the day for anything older, so yesterday's 12:17 can't pass for today's. */
 fun recentClock(t: Long, now: Long): String = if (now - t < 20 * HOUR) clock(t) else dayClock(t)
 
+/** The line under the big number: the delta and the reading's age, or the last reading once it is too old to show as current. */
+fun subLine(c: Current, now: Long): String = when {
+    c.reading == null -> ""
+    c.stale -> "Last reading ${show(c.reading.mgdl)} at ${dayClock(c.reading.t)}"
+    else -> listOfNotNull(c.trend.delta?.let { "${signed(it)} ${units.label}" }, "${duration(now - c.reading.t)} ago").joinToString(", ")
+}
+
 /** Keeps the phone awake just long enough to fetch. Times out on its own. */
 private object Awake {
     private var lock: PowerManager.WakeLock? = null

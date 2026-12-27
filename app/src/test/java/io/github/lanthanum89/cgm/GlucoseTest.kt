@@ -263,4 +263,15 @@ class GlucoseTest {
         check("2026-06-21", "03:44", "20:34")
         check("2026-12-21", "08:15", "15:55")
     }
+
+    @Test fun screenSaverDriftsInSmallStepsAndStaysInItsRoom() {
+        val spots = (0L..2 * 11 * 17).map { drift(it * MIN) }
+        for ((x, y) in spots) assertTrue(x in 0f..1f && y in 0f..1f)
+        for ((a, b) in spots.zipWithNext()) {
+            assertTrue(a != b)
+            assertTrue(kotlin.math.abs(a.first - b.first) < 0.1f && kotlin.math.abs(a.second - b.second) < 0.1f)
+        }
+        assertEquals(1f, spots.maxOf { it.first })
+        assertEquals(0f, spots.minOf { it.second })
+    }
 }
