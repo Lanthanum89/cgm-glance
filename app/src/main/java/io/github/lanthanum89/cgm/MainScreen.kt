@@ -208,7 +208,7 @@ private fun Card(
         CardId.DETAILS -> "Details" to null
     }
     Column(Modifier.fillMaxWidth()) {
-        Spacer(Modifier.fillMaxWidth().height(if (look.poster) 3.dp else 1.dp).background(look.c(if (look.poster) Swatch.TEXT else Swatch.TRACK)))
+        Spacer(Modifier.fillMaxWidth().height(1.dp).background(look.c(Swatch.TRACK)))
         Row(
             Modifier.fillMaxWidth().clickable(onClickLabel = if (slot.open) "fold" else "unfold", onClick = onToggle).heightIn(min = 48.dp)
                 .semantics { heading(); stateDescription = if (slot.open) "Open" else "Folded" },

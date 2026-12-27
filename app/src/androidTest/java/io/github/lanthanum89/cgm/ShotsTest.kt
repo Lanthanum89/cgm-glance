@@ -110,7 +110,23 @@ class ShotsTest {
             .copy(doses = LastDoses(Dose(1.75, now - 3 * HOUR), Dose(44.0, now - 3 * HOUR)))
     }
 
-    /** Started the way it is on a real phone, by leaving it alone on charge until the screen times out, and more than once. */
+    /** The left and top of what is lit on a black screen, from the picture itself: where the screen saver really was. */
+    private fun corner(shot: Bitmap): Pair<Int, Int> {
+        val pic = shot.copy(Bitmap.Config.ARGB_8888, false)
+        val row = IntArray(pic.width)
+        var left = pic.width
+        var top = -1
+        for (y in 0 until pic.height) {
+            pic.getPixels(row, 0, pic.width, 0, y, pic.width, 1)
+            val x = row.indexOfFirst { it shr 8 and 0xFF > 90 }
+            if (x < 0) continue
+            if (top < 0) top = y
+            if (x < left) left = x
+        }
+        return left to top
+    }
+
+    /** Needs animations on before the app starts, which shots.sh sees to. Started the way it is on a real phone, by leaving it alone on charge until the screen times out, and more than once. */
     @Test fun saver() {
         Store.change { Settings(link = "https://example.invalid", nudges = false) }
         fun read(cmd: String) = String(shell(cmd)).trim()
@@ -132,6 +148,17 @@ class ShotsTest {
                 while (!showing() && SystemClock.uptimeMillis() < by) Thread.sleep(500)
                 shot("13-saver-$round")
                 assertTrue("screen saver not showing: ${String(shell("dumpsys dreams"))}\n${String(shell("dumpsys power"))}", showing())
+                if (round == 1) {
+                    // A new reading sets it gliding. Seen on the way, not just at both ends.
+                    Thread.sleep(8000)
+                    Store.show(demo(126.0, 0.0))
+                    // All the pictures first and the measuring after, because measuring takes longer than the glide.
+                    val began = SystemClock.uptimeMillis()
+                    val pics = List(12) { Thread.sleep(400); SystemClock.uptimeMillis() - began to inst.uiAutomation.takeScreenshot() }
+                    val places = pics.map { (at, pic) -> at to corner(pic) }
+                    assertTrue("not gliding, at animation speed ${android.animation.ValueAnimator.getDurationScale()}: $places", places.map { it.second }.distinct().size >= 5)
+                    shot("13-saver-glided")
+                }
                 shell("input tap 500 500") // a touch ends it
                 Thread.sleep(2000)
                 assertTrue("a touch didn't end the screen saver", !showing())
@@ -156,6 +183,23 @@ class ShotsTest {
                 inst.runOnMainSync { SaverView(context).apply { layout(0, 0, w, h) }.draw(android.graphics.Canvas(pic)) }
                 File(dir, "14-saver-$name-$shape.png").outputStream().use { pic.compress(Bitmap.CompressFormat.PNG, 90, it) }
             }
+        }
+        // Every font
+        Store.show(demo(88.0, -8.0))
+        for (f in Font.entries) {
+            Store.change { it.withFont(f) }
+            val pic = Bitmap.createBitmap(1080, 2400, Bitmap.Config.ARGB_8888)
+            inst.runOnMainSync { SaverView(context).apply { layout(0, 0, 1080, 2400) }.draw(android.graphics.Canvas(pic)) }
+            File(dir, "15-font-${f.name.lowercase()}.png").outputStream().use { pic.compress(Bitmap.CompressFormat.PNG, 90, it) }
+        }
+        Store.change { it.withFont(Look.POSTER.font) }
+        // Both ends of the size setting
+        Store.show(demo(126.0, 0.0))
+        for (size in listOf(SAVER_SIZES.first, SAVER_SIZES.last)) {
+            Store.change { it.copy(saverSize = size) }
+            val pic = Bitmap.createBitmap(1080, 2400, Bitmap.Config.ARGB_8888)
+            inst.runOnMainSync { SaverView(context).apply { layout(0, 0, 1080, 2400) }.draw(android.graphics.Canvas(pic)) }
+            File(dir, "14-saver-size-$size.png").outputStream().use { pic.compress(Bitmap.CompressFormat.PNG, 90, it) }
         }
         Store.change { Settings() }
     }
@@ -219,7 +263,7 @@ class ShotsTest {
             shot("07-folded")
             shell("input tap 960 190") // Settings, top right
             shot("08-settings-1")
-            for (k in 2..4) {
+            for (k in 2..6) {
                 shell("input swipe 500 1900 500 500 600")
                 shot("08-settings-$k")
                 if (k == 2) {
@@ -232,6 +276,24 @@ class ShotsTest {
                     assertEquals(before.moved(0, 2), Store.settings.value.poster.cards.map { it.id })
                 }
             }
+        }
+        // The button that opens Android's own screen saver page
+        ActivityScenario.launch(MainActivity::class.java).use {
+            shell("input tap 960 190")
+            Thread.sleep(1500)
+            var button: AccessibilityNodeInfo? = null
+            for (k in 1..8) {
+                button = find { it == "Screen saver settings" }?.takeIf { n -> Rect().also(n::getBoundsInScreen).let { r -> r.height() > 20 && r.bottom < 2200 } }
+                if (button != null) break
+                shell("input swipe 500 1700 500 700 600")
+                Thread.sleep(800)
+            }
+            val at = Rect().also { r -> checkNotNull(button) { "no screen saver button" }.getBoundsInScreen(r) }
+            shell("input tap ${at.centerX()} ${at.centerY()}")
+            shot("08-settings-saver-page")
+            assertEquals("com.android.settings", inst.uiAutomation.rootInActiveWindow?.packageName?.toString())
+            shell("input keyevent KEYCODE_BACK")
+            Thread.sleep(1000)
         }
         // The same screen in mg/dL, every card open
         Store.change { it.copy(units = Units.MGDL, mode = Mode.POSTER, poster = Look.POSTER.copy(cards = Look.POSTER.cards.map { c -> c.copy(open = true) })) }
@@ -265,7 +327,11 @@ class ShotsTest {
                 assertTrue("pinch did nothing: $zoomed", zoomed.startsWith("Graph from"))
                 shell("input swipe 400 $y 800 $y 500")
                 shot("$n-3-dragged")
-                assertTrue("drag did nothing", graph().contentDescription.toString() != zoomed)
+                // What a screen reader is told can trail the screen, so it gets a few seconds to catch up.
+                val by = SystemClock.uptimeMillis() + 5000
+                fun words() = graph().also { it.refresh() }.contentDescription.toString()
+                while (words() == zoomed && SystemClock.uptimeMillis() < by) Thread.sleep(250)
+                assertTrue("drag did nothing", words() != zoomed)
             }
         }
         shell("dumpsys deviceidle whitelist -${context.packageName}")

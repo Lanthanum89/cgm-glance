@@ -50,6 +50,16 @@ class LookTest {
         }
     }
 
+    @Test fun screenSaverNumberIsGreenAmberOrRed() {
+        val l = Look.NIGHT.saver()
+        assertEquals(parseHex("#8fd6a8"), l.tier(Tier.OK))
+        assertEquals(Look.NIGHT.tier(Tier.WARN), l.tier(Tier.WARN))
+        assertEquals(Look.NIGHT.tier(Tier.URGENT), l.tier(Tier.URGENT))
+        for (t in Tier.entries) assertTrue(contrast(l.tier(t), l.color(Swatch.BG)) >= 4.5)
+        val blue = parseHex("#88aaff")!!
+        assertEquals(blue, Look.NIGHT.copy(colors = Look.NIGHT.colors + (Swatch.OK to blue)).saver().tier(Tier.OK))
+    }
+
     @Test fun darkTintKeepsEverythingReadable() {
         val l = Look.NIGHT
         for (t in Tier.entries) {

@@ -23,6 +23,9 @@ object Faces {
     private val files = mapOf(
         Font.CONDENSED to (R.font.condensed to R.font.condensed_bold), Font.LIGHT to (R.font.light to R.font.light_bold),
         Font.SERIF to (R.font.serif to R.font.serif_bold), Font.MONO to (R.font.mono to R.font.mono_bold),
+        Font.EASY to (R.font.easy to R.font.easy_bold), Font.ROUNDED to (R.font.rounded to R.font.rounded_bold),
+        Font.GEOMETRIC to (R.font.geometric to R.font.geometric_bold), Font.TECHNICAL to (R.font.technical to R.font.technical_bold),
+        Font.DIGITAL to (R.font.digital to R.font.digital_bold),
     )
     private var all: Map<Font, Pair<Typeface, Typeface>> = emptyMap()
 

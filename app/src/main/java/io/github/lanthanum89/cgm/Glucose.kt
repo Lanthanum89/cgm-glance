@@ -6,11 +6,13 @@ import kotlin.math.abs
 import kotlin.math.asin
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlin.random.Random
 
 // Pure logic, ported from the Stream Deck plugin (plugin.js). No Android imports, so it is unit tested.
 
@@ -312,13 +314,15 @@ fun recheckLeft(startedAt: Long?, now: Long): Int? {
     return max(0L, (startedAt + RECHECK_MS - now + MIN - 1) / MIN).toInt()
 }
 
-/**
- * Where the screen saver sits in its spare room, each way from 0 to 1. It moves a small step a minute, there and back,
- * and the two ways take different times, so it doesn't keep to one path.
- */
-fun drift(now: Long): Pair<Float, Float> {
-    fun there(minutes: Int) = ((now / MIN) % (2 * minutes)).let { if (it <= minutes) it else 2 * minutes - it } / minutes.toFloat()
-    return there(11) to there(17)
+/** A place in the screen saver's spare room, each way from 0 to 1. */
+data class Spot(val across: Float, val down: Float)
+
+/** Somewhere new to glide to: far enough to give the last place a rest, near enough to go slowly, and never held against an edge. */
+fun nextSpot(from: Spot, random: Random): Spot {
+    while (true) {
+        val to = Spot(random.nextFloat(), random.nextFloat())
+        if (hypot(to.across - from.across, to.down - from.down) in 0.25f..0.5f) return to
+    }
 }
 
 /**
