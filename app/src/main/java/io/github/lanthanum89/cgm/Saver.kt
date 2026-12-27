@@ -67,7 +67,7 @@ class SaverView(context: Context) : View(context) {
     private fun refresh() {
         val now = System.currentTimeMillis()
         val c = saverState(now)
-        contentDescription = if (c.stale) "${c.label}. ${subLine(c, now)}"
+        contentDescription = "${clock(now)}. " + if (c.stale) "${c.label}. ${subLine(c, now)}"
         else "${c.value} ${units.spoken}, ${c.trend.arrow?.words ?: "no trend yet"}. ${c.label}. ${subLine(c, now)}"
         invalidate()
     }

@@ -113,14 +113,16 @@ class ShotsTest {
     /** Started the way it is on a real phone, by leaving it alone on charge until the screen times out, and more than once. */
     @Test fun saver() {
         Store.change { Settings(link = "https://example.invalid", nudges = false) }
-        val timeout = String(shell("settings get system screen_off_timeout")).trim()
+        fun read(cmd: String) = String(shell(cmd)).trim()
+        val changes = mapOf(
+            "global stay_on_while_plugged_in" to "0", "secure screensaver_enabled" to "1", "secure screensaver_activate_on_sleep" to "1",
+            "secure screensaver_components" to "${context.packageName}/${SaverService::class.java.name}", "system screen_off_timeout" to "5000",
+        )
+        val before = changes.mapValues { (k, _) -> read("settings get $k") }
+        val unlocked = read("locksettings get-disabled")
         shell("locksettings set-disabled true") // so no lock screen covers the other test
         shell("dumpsys battery set ac 1")
-        shell("settings put global stay_on_while_plugged_in 0")
-        shell("settings put secure screensaver_enabled 1")
-        shell("settings put secure screensaver_activate_on_sleep 1")
-        shell("settings put secure screensaver_components ${context.packageName}/${SaverService::class.java.name}")
-        shell("settings put system screen_off_timeout 5000")
+        for ((k, v) in changes) shell("settings put $k $v")
         fun showing() = find { " ago" in it || "Last reading" in it } != null
         try {
             Store.show(demo(126.0, 0.0))
@@ -135,12 +137,13 @@ class ShotsTest {
                 assertTrue("a touch didn't end the screen saver", !showing())
             }
         } finally {
-            shell("settings put system screen_off_timeout $timeout")
-            shell("settings delete secure screensaver_components")
+            for ((k, v) in before) shell(if (v == "null") "settings delete $k" else "settings put $k $v")
             shell("dumpsys battery reset")
             shell("input keyevent KEYCODE_WAKEUP")
+            if (unlocked == "false") shell("locksettings set-disabled false")
             Store.change { Settings() }
         }
+        assertEquals("phone settings not put back", before, changes.mapValues { (k, _) -> read("settings get $k") })
     }
 
     /** The screen saver in each state and shape, drawn straight to a picture, because Android decides which way up it really shows. */
