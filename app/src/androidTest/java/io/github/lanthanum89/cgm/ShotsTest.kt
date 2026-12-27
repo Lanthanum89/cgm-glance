@@ -124,14 +124,12 @@ class ShotsTest {
         fun showing() = find { " ago" in it || "Last reading" in it } != null
         try {
             Store.show(demo(126.0, 0.0))
-            for (round in 1..4) {
+            // Twice, not more: Android takes two quick touches on a dimming screen to mean it is in use, and then holds it on for minutes.
+            for (round in 1..2) {
                 val by = SystemClock.uptimeMillis() + 40_000
                 while (!showing() && SystemClock.uptimeMillis() < by) Thread.sleep(500)
                 shot("13-saver-$round")
-                if (!showing()) {
-                    val power = String(shell("dumpsys power")).lines().filter { l -> listOf("mWakefulness", "UserActivity", "Timeout", "WAKE_LOCK", "Dream", "mStayOn", "mIsPowered", "mBatteryLevel").any { it in l } }
-                    throw AssertionError("screen saver not showing, round $round:\n${power.joinToString("\n")}\n${String(shell("logcat -d -s DreamManagerService DreamController PowerManagerService DreamService SaverService")).lines().takeLast(40).joinToString("\n")}")
-                }
+                assertTrue("screen saver not showing: ${String(shell("dumpsys dreams"))}\n${String(shell("dumpsys power"))}", showing())
                 shell("input tap 500 500") // a touch ends it
                 Thread.sleep(2000)
                 assertTrue("a touch didn't end the screen saver", !showing())
