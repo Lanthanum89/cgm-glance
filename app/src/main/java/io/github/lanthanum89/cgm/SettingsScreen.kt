@@ -8,6 +8,7 @@ import android.content.Intent
 import android.provider.Settings.ACTION_DREAM_SETTINGS
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -32,6 +33,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -57,6 +59,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -122,76 +125,97 @@ fun SettingsScreen(s: Settings, onBack: () -> Unit, onLink: (String) -> Unit) {
             Text("Settings", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onBackground)
             TextButton(onBack) { Text("Done") }
         }
-        Heading("Which look to use")
-        Mode.entries.forEach { m ->
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(s.mode == m, role = Role.RadioButton) { Store.change { it.copy(mode = m) } },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RadioButton(s.mode == m, null, Modifier.padding(end = 12.dp))
-                Body(m.title)
+        Section("Which look to use", s.mode.title) {
+            Mode.entries.forEach { m ->
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(s.mode == m, role = Role.RadioButton) { Store.change { it.copy(mode = m) } },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(s.mode == m, null, Modifier.padding(end = 12.dp))
+                    Body(m.title)
+                }
             }
         }
-
-        Heading("Font, for both looks")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Font.entries.forEach { f -> FilterChip(look.font == f, { Store.change { it.withFont(f) } }, { Text(f.title, fontFamily = look.copy(font = f).font()) }) }
+        Section("Font", look.font.title) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Font.entries.forEach { f -> FilterChip(look.font == f, { Store.change { it.withFont(f) } }, { Text(f.title, fontFamily = look.copy(font = f).font()) }) }
+            }
         }
+        Section("Units", s.units.label) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Units.entries.forEach { u -> FilterChip(s.units == u, { Store.change { it.copy(units = u) } }, { Text(u.label) }) }
+            }
+            Body("Statistics show the other unit alongside.")
+        }
+        Section("Nudges", if (s.nudges) "On" else "Off") {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(s.nudges, role = Role.Switch) { on -> Store.change { it.copy(nudges = on) } },
+                Arrangement.SpaceBetween, Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Body("Notify me about lows, highs, fast drops, lost readings and pod changes")
+                    Body("A nudge only, not an alarm.")
+                }
+                Switch(s.nudges, null)
+            }
+        }
+        Section("Screen saver", "Size ${s.saverSize}%") { ScreenSaver(s.saverSize) }
+        Section("Share link") { OutlinedButton({ changingLink = true }) { Text("Change share link") } }
 
+        // Everything below changes only the look picked here, so the choice stays in sight.
         Heading("Change a look")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(!night, { night = false }, { Text("Light") })
             FilterChip(night, { night = true }, { Text("Dark") })
         }
-        Body("Reading size")
-        Slider(
-            look.size.toFloat(), { v -> edit { it.copy(size = v.toInt()) } }, Modifier.semantics { contentDescription = "Reading size" },
-            valueRange = Look.SIZES.first.toFloat()..Look.SIZES.last.toFloat(),
-        )
-        Body("Graph length")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Look.HOURS.forEach { h -> FilterChip(look.hours == h, { edit { it.copy(hours = h) } }, { Text("$h h") }) }
+        Section("Size and graph", "Graph of ${look.hours} h, ${if (look.dots) "dots" else "line"}") {
+            Body("Reading size")
+            Slider(
+                look.size.toFloat(), { v -> edit { it.copy(size = v.toInt()) } }, Modifier.semantics { contentDescription = "Reading size" },
+                valueRange = Look.SIZES.first.toFloat()..Look.SIZES.last.toFloat(),
+            )
+            Body("Graph length")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Look.HOURS.forEach { h -> FilterChip(look.hours == h, { edit { it.copy(hours = h) } }, { Text("$h h") }) }
+            }
+            Body("Graph style")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(look.dots, { edit { it.copy(dots = true) } }, { Text("Dots") })
+                FilterChip(!look.dots, { edit { it.copy(dots = false) } }, { Text("Line") })
+            }
         }
-        Body("Graph style")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(look.dots, { edit { it.copy(dots = true) } }, { Text("Dots") })
-            FilterChip(!look.dots, { edit { it.copy(dots = false) } }, { Text("Line") })
+        Section("What shows, and in what order", "${look.cards.count { it.on }} of ${look.cards.size} cards") {
+            Body("Drag the handle to change the order.")
+            CardOrder(look.cards) { change -> edit { it.copy(cards = change(it.cards)) } }
         }
-
-        Heading("What shows, and in what order")
-        Body("Drag the handle to change the order.")
-        CardOrder(look.cards) { change -> edit { it.copy(cards = change(it.cards)) } }
-
-        Heading("Colours")
-        Swatch.entries.forEach { sw -> key(night, sw, look.color(sw)) { ColourRow(look, sw) { c -> edit { it.copy(colors = it.colors + (sw to c)) } } } }
-
-        Heading("Copy or paste a look")
-        CopyPaste(look) { pasted -> edit { it.with(pasted) }; Store.change { it.withFont((if (night) it.night else it.poster).font) } }
-        Reset(if (night) "Dark" else "Light") { edit { (if (night) Look.NIGHT else Look.POSTER).copy(font = it.font) } }
-
-        Heading("Units")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Units.entries.forEach { u -> FilterChip(s.units == u, { Store.change { it.copy(units = u) } }, { Text(u.label) }) }
+        Section("Colours") {
+            Swatch.entries.forEach { sw -> key(night, sw, look.color(sw)) { ColourRow(look, sw) { c -> edit { it.copy(colors = it.colors + (sw to c)) } } } }
         }
-        Body("Statistics show the other unit alongside.")
+        Section("Copy, paste or reset") {
+            CopyPaste(look) { pasted -> edit { it.with(pasted) }; Store.change { it.withFont((if (night) it.night else it.poster).font) } }
+            Reset(if (night) "Dark" else "Light") { edit { (if (night) Look.NIGHT else Look.POSTER).copy(font = it.font) } }
+        }
+    }
+}
 
-        Heading("Nudges")
+/** One group of settings, folded to its name and what it's set to now until it's tapped. */
+@Composable
+private fun Section(title: String, now: String? = null, content: @Composable () -> Unit) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth()) {
+        HorizontalDivider()
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(s.nudges, role = Role.Switch) { on -> Store.change { it.copy(nudges = on) } },
-            Arrangement.SpaceBetween, Alignment.CenterVertically,
+            Modifier.fillMaxWidth().clickable(onClickLabel = if (open) "fold" else "unfold") { open = !open }.heightIn(min = 56.dp).padding(vertical = 8.dp)
+                .semantics { heading(); stateDescription = if (open) "Open" else "Folded" },
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Body("Notify me about lows, highs, fast drops, lost readings and pod changes")
-                Body("A nudge only, not an alarm.")
+                Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
+                if (!open && now != null) Text(now, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Switch(s.nudges, null)
+            Text(if (open) "Hide" else "Show", Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-
-        Heading("Screen saver")
-        ScreenSaver(s.saverSize)
-
-        Heading("Feed")
-        OutlinedButton({ changingLink = true }) { Text("Change share link") }
+        if (open) Column(Modifier.fillMaxWidth().padding(bottom = 16.dp), Arrangement.spacedBy(8.dp)) { content() }
     }
 }
 

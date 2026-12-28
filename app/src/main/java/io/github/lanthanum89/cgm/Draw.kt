@@ -123,7 +123,7 @@ fun drawGraph(
     val main = ink ?: look.color(Swatch.TEXT)
     val dot = Paint(Paint.ANTI_ALIAS_FLAG)
     if (look.dots) {
-        val r = dp * when { view.ms > 12 * HOUR -> 1.2f; view.ms > 3 * HOUR -> 1.9f; else -> 2.8f }
+        val r = dp * when { view.ms > 12 * HOUR -> 2f; view.ms > 3 * HOUR -> 2.2f; else -> 2.8f }
         for (e in xs) {
             dot.color = ink ?: look.graph(e.mgdl, band)
             c.drawCircle(x(e.t), y(e.mgdl), r, dot)
