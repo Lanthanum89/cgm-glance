@@ -3,6 +3,8 @@ on:
   push:
     branches: [main]
     paths-ignore: ['**.md', 'docs/**', LICENSE] # words and pictures don't need a new release
+  pull_request: # tested and linted before it can reach main, where a merge is a release
+    paths-ignore: ['**.md', 'docs/**', LICENSE]
   workflow_dispatch:
     inputs:
       emulator:
@@ -10,9 +12,9 @@ on:
         type: boolean
         default: true
 permissions:
-  contents: write # to publish the APK as a release
+  contents: read # only the build job, which publishes, gets more
 jobs:
-  build:
+  test:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -23,6 +25,20 @@ jobs:
         with: { gradle-version: 8.14.3 }
       - name: Test and lint
         run: gradle testDebugUnitTest lintDebug --console=plain
+  build:
+    # Not for a pull request: its code hasn't been read yet, so it gets neither the signing key nor a token that can write.
+    if: github.event_name != 'pull_request'
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write # to publish the APK as a release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+        with: { gradle-version: 8.14.3 }
       - name: Signed APK
         env:
           KEYSTORE: ${{ secrets.KEYSTORE_BASE64 }}
