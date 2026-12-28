@@ -76,7 +76,7 @@ The widget and notification count the reading's age up by themselves, so it stay
 ## Build
 
 Pushing to `main` tests, lints, signs and publishes `glucose.apk` as a release, unless only the README, licence or
-`docs` changed. Running the Build workflow by hand also opens the app on an emulator with made-up readings and saves
+`docs` changed. A pull request is tested and linted too, but not signed or published. Running the Build workflow by hand also opens the app on an emulator with made-up readings and saves
 pictures of it.
 
 There is no Gradle wrapper in the repo. To build on your own computer, install Gradle 8.14.3 (the version the
