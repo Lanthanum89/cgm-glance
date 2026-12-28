@@ -49,7 +49,7 @@ class ShotsTest {
     /** Something on screen, by the start of what a screen reader would say for it. */
     private fun find(what: (String) -> Boolean): AccessibilityNodeInfo? {
         fun look(n: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
-            if (n == null) return null
+            if (n == null || !n.refresh()) return null // fresh, because what is remembered trails the screen after things move
             if (listOfNotNull(n.contentDescription, n.text).any { what(it.toString()) }) return n
             return (0 until n.childCount).firstNotNullOfOrNull { look(n.getChild(it)) }
         }
@@ -58,9 +58,10 @@ class ShotsTest {
 
     /** Taps the first thing whose words start like this, scrolling down and then up to find it. */
     private fun tap(words: String) {
+        val screen = inst.uiAutomation.takeScreenshot().height
         for (k in 0..11) {
             val at = Rect()
-            if (find { it.startsWith(words) }?.getBoundsInScreen(at) != null && at.height() > 20 && at.top > 150 && at.bottom < 2200) {
+            if (find { it.startsWith(words) }?.getBoundsInScreen(at) != null && at.height() > 20 && at.top > 150 && at.bottom < screen - 80) {
                 shell("input tap ${at.centerX()} ${at.centerY()}")
                 Thread.sleep(800)
                 return
@@ -69,6 +70,20 @@ class ShotsTest {
             Thread.sleep(800)
         }
         throw AssertionError("no $words on screen")
+    }
+
+    /** Opens or folds a group of settings, and checks that it's the one that changed. */
+    private fun fold(name: String, open: Boolean) {
+        tap(name)
+        val by = SystemClock.uptimeMillis() + 5000
+        fun state(): String? {
+            var n = find { it.startsWith(name) }
+            while (n != null && n.stateDescription == null) n = n.parent
+            return n?.stateDescription?.toString()
+        }
+        val want = if (open) "Open" else "Folded"
+        while (state() != want && SystemClock.uptimeMillis() < by) Thread.sleep(250)
+        assertEquals(name, want, state())
     }
 
     /** The emulator's own launcher can hang, and the message about it covers the app and blocks every touch. */
@@ -280,11 +295,11 @@ class ShotsTest {
             shot("08-settings-1")
             // Each group opened, pictured and folded again, except the one with the cards, whose first handle is dragged down two rows
             for ((k, name) in listOf("Which look", "Font", "Units", "Nudges", "Screen saver", "Share link", "Size and graph", "Colours", "Copy, paste").withIndex()) {
-                tap(name)
+                fold(name, true)
                 shot("08-settings-open-${k + 1}")
-                tap(name)
+                fold(name, false)
             }
-            tap("What shows")
+            fold("What shows", true)
             shell("input swipe 500 1700 500 1100 600")
             shot("08-settings-cards")
             val y = firstHandle()
@@ -304,7 +319,7 @@ class ShotsTest {
         ActivityScenario.launch(MainActivity::class.java).use {
             shell("input tap 960 190")
             Thread.sleep(1500)
-            tap("Screen saver")
+            fold("Screen saver", true)
             tap("Screen saver settings")
             shot("08-settings-saver-page")
             assertEquals("com.android.settings", inst.uiAutomation.rootInActiveWindow?.packageName?.toString())
