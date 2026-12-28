@@ -56,6 +56,21 @@ class ShotsTest {
         return look(inst.uiAutomation.rootInActiveWindow)
     }
 
+    /** Taps the first thing whose words start like this, scrolling down and then up to find it. */
+    private fun tap(words: String) {
+        for (k in 0..11) {
+            val at = Rect()
+            if (find { it.startsWith(words) }?.getBoundsInScreen(at) != null && at.height() > 20 && at.top > 150 && at.bottom < 2200) {
+                shell("input tap ${at.centerX()} ${at.centerY()}")
+                Thread.sleep(800)
+                return
+            }
+            shell(if (k < 6) "input swipe 500 1700 500 900 600" else "input swipe 500 900 500 1700 600")
+            Thread.sleep(800)
+        }
+        throw AssertionError("no $words on screen")
+    }
+
     /** The emulator's own launcher can hang, and the message about it covers the app and blocks every touch. */
     private fun clearHang() {
         val message = find { it.endsWith("isn't responding") } ?: return
@@ -263,33 +278,34 @@ class ShotsTest {
             shot("07-folded")
             shell("input tap 960 190") // Settings, top right
             shot("08-settings-1")
-            for (k in 2..6) {
-                shell("input swipe 500 1900 500 500 600")
-                shot("08-settings-$k")
-                if (k == 2) {
-                    // Drag the first card's handle down two rows.
-                    val y = firstHandle()
-                    val row = 48 * context.resources.displayMetrics.density
-                    val before = Store.settings.value.poster.cards.map { it.id }
-                    shell("input swipe 965 $y 965 ${(y + 2 * row).toInt()} 1500")
-                    shot("09-reordered")
-                    assertEquals(before.moved(0, 2), Store.settings.value.poster.cards.map { it.id })
-                }
+            // Each group opened, pictured and folded again, except the one with the cards, whose first handle is dragged down two rows
+            for ((k, name) in listOf("Which look", "Font", "Units", "Nudges", "Screen saver", "Share link", "Size and graph", "Colours", "Copy, paste").withIndex()) {
+                tap(name)
+                shot("08-settings-open-${k + 1}")
+                tap(name)
             }
+            tap("What shows")
+            shell("input swipe 500 1700 500 1100 600")
+            shot("08-settings-cards")
+            val y = firstHandle()
+            val row = 48 * context.resources.displayMetrics.density
+            val before = Store.settings.value.poster.cards.map { it.id }
+            shell("input swipe 965 $y 965 ${(y + 2 * row).toInt()} 1500")
+            shot("09-reordered")
+            assertEquals(before.moved(0, 2), Store.settings.value.poster.cards.map { it.id })
         }
+        // The whole day's dots, the smallest there are
+        for (mode in listOf(Mode.POSTER, Mode.NIGHT)) {
+            Store.change { it.copy(mode = mode, poster = Look.POSTER.copy(hours = 24), night = Look.NIGHT.copy(hours = 24)) }
+            clean(demo(126.0, 0.0)) { shot("16-day-${mode.name.lowercase()}") }
+        }
+        Store.change { it.copy(mode = Mode.POSTER, poster = Look.POSTER, night = Look.NIGHT) }
         // The button that opens Android's own screen saver page
         ActivityScenario.launch(MainActivity::class.java).use {
             shell("input tap 960 190")
             Thread.sleep(1500)
-            var button: AccessibilityNodeInfo? = null
-            for (k in 1..8) {
-                button = find { it == "Screen saver settings" }?.takeIf { n -> Rect().also(n::getBoundsInScreen).let { r -> r.height() > 20 && r.bottom < 2200 } }
-                if (button != null) break
-                shell("input swipe 500 1700 500 700 600")
-                Thread.sleep(800)
-            }
-            val at = Rect().also { r -> checkNotNull(button) { "no screen saver button" }.getBoundsInScreen(r) }
-            shell("input tap ${at.centerX()} ${at.centerY()}")
+            tap("Screen saver")
+            tap("Screen saver settings")
             shot("08-settings-saver-page")
             assertEquals("com.android.settings", inst.uiAutomation.rootInActiveWindow?.packageName?.toString())
             shell("input keyevent KEYCODE_BACK")
