@@ -21,6 +21,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.IconCompat
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -78,10 +79,12 @@ class GlucoseService : Service() {
             Log.e("Glucose", "Not allowed to run in the background", e)
             Store.fail(BLOCKED)
             Alarms.tick(this, System.currentTimeMillis() + 5 * MIN)
+            letGo()
             stopSelf()
             return START_NOT_STICKY
         }
         if (Store.settings.value.link == null) {
+            letGo()
             stopSelf()
             return START_NOT_STICKY
         }
@@ -91,6 +94,12 @@ class GlucoseService : Service() {
                 try {
                     Store.refresh()
                     Alerts.nudge(this@GlucoseService)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // Anything the fetch didn't expect. Only the kind of error is shown, because its message could hold the share link.
+                    Log.e("Glucose", "Update failed: ${e.javaClass.simpleName}")
+                    Store.fail("$UNEXPECTED (${e.javaClass.simpleName})")
                 } finally {
                     paint() // also when nothing new came in, so an old reading turns to "No data" on time
                     Alarms.next(this@GlucoseService)
@@ -99,6 +108,11 @@ class GlucoseService : Service() {
             }
         }
         return START_STICKY
+    }
+
+    /** Drops the wake lock the alarm took when no fetch is going to start. One already under way keeps it. */
+    private fun letGo() {
+        if (job?.isActive != true) Awake.release()
     }
 
     private fun paint() {
@@ -113,15 +127,20 @@ class GlucoseService : Service() {
 
     companion object {
         const val BLOCKED = "Android blocked background updates. Set this app's battery use to Unrestricted."
+        const val UNEXPECTED = "Something went wrong while updating. It will try again."
 
         fun start(context: Context) {
-            if (Store.settings.value.link == null) return
+            if (Store.settings.value.link == null) {
+                Awake.release()
+                return
+            }
             try {
                 ContextCompat.startForegroundService(context, Intent(context, GlucoseService::class.java))
             } catch (e: IllegalStateException) {
                 Log.e("Glucose", "Not allowed to start in the background", e)
                 Store.fail(BLOCKED)
                 Alarms.tick(context, System.currentTimeMillis() + 5 * MIN)
+                Awake.release()
             }
         }
     }
