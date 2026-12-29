@@ -2,7 +2,8 @@ name: Build
 on:
   push:
     branches: [main]
-    paths-ignore: ['**.md', 'docs/**', LICENSE] # words and pictures don't need a new release
+    # Words, pictures, tests and Dependabot's settings leave the app as it was, so they don't need a new release.
+    paths-ignore: ['**.md', 'docs/**', LICENSE, 'app/src/test/**', 'app/src/androidTest/**', .github/dependabot.yml]
   pull_request: # tested and linted before it can reach main, where a merge is a release
     paths-ignore: ['**.md', 'docs/**', LICENSE]
   workflow_dispatch:
