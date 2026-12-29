@@ -4,6 +4,7 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
+import java.io.Reader
 import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
 import java.net.URI
@@ -84,6 +85,21 @@ fun parseLastDoses(body: String): LastDoses {
 
 fun parsePodStart(body: String, key: String): Long? = found(JSONObject(body).optJSONObject(key))
 
+/** Far more than 7 days of readings take up, and small enough to hold in memory. */
+const val MAX_BODY_CHARS = 8 * 1024 * 1024
+
+/** Reads the whole answer, or gives up once it is longer than [limit], so an endless one can't use up the phone's memory. */
+fun readCapped(reader: Reader, limit: Int = MAX_BODY_CHARS): String {
+    val out = StringBuilder()
+    val buf = CharArray(8192)
+    while (true) {
+        val n = reader.read(buf)
+        if (n < 0) return out.toString()
+        if (out.length + n > limit) throw FeedException("The feed sent far more than this app expects. Check the share link.")
+        out.append(buf, 0, n)
+    }
+}
+
 class Feed(private val base: String) {
     fun readings(since: Long, now: Long): List<Reading> {
         val count = ceil((now - since) / (5.0 * MIN) * 1.3).toInt() + 20
@@ -107,7 +123,7 @@ class Feed(private val base: String) {
             c.setRequestProperty("User-Agent", "glucose-android")
             val code = c.responseCode
             if (code != 200) throw FeedException("The feed answered with an error (HTTP $code).")
-            return parse(c.inputStream.bufferedReader().use { it.readText() })
+            return parse(c.inputStream.bufferedReader().use { readCapped(it) })
         } catch (_: UnknownHostException) {
             throw FeedException("No internet, or the share link is wrong.")
         } catch (_: SocketTimeoutException) {

@@ -3,6 +3,7 @@ package io.github.lanthanum89.cgm
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -143,6 +144,14 @@ class GlucoseTest {
         assertEquals(listOf(4L, 9L), parseSensorStarts("""{"sage":{"Sensor Start":{"found":true,"treatmentDate":9},"Sensor Change":{"found":true,"treatmentDate":4}}}"""))
         assertEquals(listOf(4L), parseSensorStarts("""{"sage":{"Sensor Start":{"found":false},"Sensor Change":{"found":true,"treatmentDate":4}}}"""))
         assertNull(parsePodStart("""{"cage":{"found":false,"treatmentDate":4}}""", "cage"))
+    }
+
+    @Test fun stopsReadingAnAnswerThatIsTooLong() {
+        assertEquals("", readCapped("".reader(), 4))
+        assertEquals("abcd", readCapped("abcd".reader(), 4))
+        assertEquals("x".repeat(20_000), readCapped("x".repeat(20_000).reader(), 20_000)) // more than one buffer
+        assertThrows(FeedException::class.java) { readCapped("abcde".reader(), 4) }
+        assertThrows(FeedException::class.java) { readCapped("x".repeat(20_001).reader(), 20_000) }
     }
 
     @Test fun parsesInsulin() {
