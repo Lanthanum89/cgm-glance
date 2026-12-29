@@ -24,7 +24,7 @@ The readings in these pictures are made up.
 - **Cards you can fold, hide and drag into order:** graph, last bolus and carbs with insulin and carbs on board, time in range, sensor life, pod life, delta, and statistics (average, variation and time in each zone, with GMI and estimated HbA1c on the 7 days view).
 - **Make it your own:** one of twelve fonts, reading size, graph length and style, and every colour. A look can be copied and pasted as text.
 - **Screen saver:** the reading, graph and time while the phone charges, always in the Dark look, with the number green, amber or red to match its state, dimmed from sunset to sunrise. It glides slowly to a new place every 90 seconds, and with each reading, so it doesn't burn in. Its size can be changed in Settings. A touch closes it.
-- **Nudges:** low, low soon, dropping fast, very high, no readings for 30 minutes, and pod changes. They can be turned off.
+- **Nudges:** low, very low, low soon, dropping fast, very high, no readings for 30 minutes, and sensor and pod changes. They can be turned off.
 - **Recheck timer:** a reminder 15 minutes after treating. The button to start it only appears when the reading is out of range.
 
 ## What the share link has to share
