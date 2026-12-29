@@ -333,8 +333,8 @@ private fun RangeCard(look: Look, s: Snapshot, now: Long, midnight: Long) {
         RangeBar(look, day, Modifier.padding(vertical = 8.dp))
         Fact(look,"Below ${show(s.band.low)}", "${day.below}%")
         Fact(look,"Above ${show(s.band.high)}", "${day.above}%")
-        val coverage = (day.count * 100 / ((now - midnight) / (5 * MIN)).coerceAtLeast(1)).coerceAtMost(100)
-        if (coverage < 80) Small(look, "Only $coverage% of today has readings")
+        val coverage = coverage(day.count, midnight, now)
+        if (coverage < COVERAGE_WARN_PCT) Small(look, "Only $coverage% of today has readings")
     }
     Row(Modifier.fillMaxWidth().padding(top = 14.dp)) {
         Spacer(Modifier.weight(1.3f))
@@ -343,8 +343,15 @@ private fun RangeCard(look: Look, s: Snapshot, now: Long, midnight: Long) {
         }
     }
     RangeRow(look, "Today", day)
-    RangeRow(look, "Last night", stats(s.readings, s.band, atHour(midnight, 22, -1), atHour(midnight, 7)), "22:00 to 07:00")
-    RangeRow(look, "Last 7 days", stats(s.readings, s.band, now - 7 * DAY))
+    // Time in range is a share of the readings found, so a row with a lot missing says how much it is from.
+    fun thin(st: Stats?, from: Long, to: Long) =
+        st?.let { coverage(it.count, from, to) }?.takeIf { it < COVERAGE_WARN_PCT }?.let { "Only $it% has readings" }
+    val nightFrom = atHour(midnight, 22, -1)
+    val nightTo = minOf(atHour(midnight, 7), now)
+    val night = stats(s.readings, s.band, nightFrom, nightTo)
+    RangeRow(look, "Last night", night, listOfNotNull("22:00 to 07:00", thin(night, nightFrom, nightTo)).joinToString("\n"))
+    val week = stats(s.readings, s.band, now - 7 * DAY)
+    RangeRow(look, "Last 7 days", week, thin(week, now - 7 * DAY, now))
     Small(look, "Aim for less than $HYPO_TARGET_PCT% of readings under ${show(HYPO_MGDL)}")
 }
 
@@ -357,6 +364,9 @@ private fun StatsCard(look: Look, s: Snapshot, now: Long) {
         }
     }
     val st = stats(s.readings, s.band, now - days * DAY)
+    st?.let { coverage(it.count, now - days * DAY, now) }?.takeIf { it < COVERAGE_WARN_PCT }?.let {
+        Small(look, "Only $it% of the last ${if (days == 1) "24 hours" else "$days days"} has readings")
+    }
     // The other unit sits alongside here and on the zones below, to give a feel for both.
     Fact(look, "Average", st?.let { "${show(it.meanMgdl)} ${units.label} (${show(it.meanMgdl, units.other)} ${units.other.label})" })
     val ready = st != null && estimateReady(st.count, days)

@@ -222,6 +222,14 @@ class GlucoseTest {
         assertTrue(estimateReady(1412, 7))
     }
 
+    @Test fun coverageIsTheShareOfExpectedReadings() {
+        assertEquals(100, coverage(288, now - DAY, now))
+        assertEquals(60, coverage(173, now - DAY, now))
+        assertEquals(100, coverage(300, now - DAY, now)) // a few doubled readings never show as over 100%
+        assertEquals(0, coverage(0, now - DAY, now))
+        assertEquals(100, coverage(1, now, now)) // a period that has only just started
+    }
+
     @Test fun podStages() {
         assertEquals(listOf(0, 1, 2, 0), listOf(60, 69, 73, 81).map { podStage(now - it * HOUR, now) })
     }

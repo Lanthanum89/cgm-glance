@@ -239,6 +239,11 @@ fun stats(list: List<Reading>, band: Band, from: Long, to: Long = Long.MAX_VALUE
     return Stats(xs.size, below, 100 - below - above, above, pct(xs.count { it.mgdl < HYPO_MGDL }), mean, sd / mean * 100, zones.map { it * 100.0 / xs.size })
 }
 
+const val COVERAGE_WARN_PCT = 80 // under this, a card says how much of the period its figures are from
+
+/** The share of the readings expected between two times, one every 5 minutes, that are there. In percent. */
+fun coverage(count: Int, from: Long, to: Long): Int = (count * 100L / ((to - from) / (5 * MIN)).coerceAtLeast(1)).toInt().coerceIn(0, 100)
+
 /** Gentle notifications. Each fires once when its condition starts, and is ready again only once that has clearly ended. */
 enum class Nudge { LOW, VERY_HIGH, LOW_SOON, DROPPING, NO_DATA }
 
