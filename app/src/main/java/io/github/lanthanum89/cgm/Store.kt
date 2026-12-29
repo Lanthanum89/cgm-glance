@@ -140,6 +140,11 @@ object Store {
         get() = prefs.getLong("podNudgedFor", 0) to prefs.getInt("podNudgedStage", 0)
         set(v) = prefs.edit { putLong("podNudgedFor", v.first); putInt("podNudgedStage", v.second) }
 
+    /** The last sensor nudge sent: which sensor, and which stage. */
+    var sensorNudged: Pair<Long, Int>
+        get() = prefs.getLong("sensorNudgedFor", 0) to prefs.getInt("sensorNudgedStage", 0)
+        set(v) = prefs.edit { putLong("sensorNudgedFor", v.first); putInt("sensorNudgedStage", v.second) }
+
     fun show(s: Snapshot) {
         _snapshot.value = s
         write(s)

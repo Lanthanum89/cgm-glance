@@ -240,7 +240,8 @@ fun stats(list: List<Reading>, band: Band, from: Long, to: Long = Long.MAX_VALUE
 }
 
 /** Gentle notifications. Each fires once when its condition starts, and is ready again only once that has clearly ended. */
-enum class Nudge { LOW, VERY_HIGH, LOW_SOON, DROPPING, NO_DATA }
+// New ones go on the end: a nudge's place in this list is part of its notification's id.
+enum class Nudge { LOW, VERY_HIGH, LOW_SOON, DROPPING, NO_DATA, VERY_LOW }
 
 /** Returns what to say now, and which have fired and not yet cleared. An old reading only ever says "no data". */
 fun nudges(c: Current, fired: Set<Nudge>, now: Long): Pair<Set<Nudge>, Set<Nudge>> {
@@ -251,11 +252,11 @@ fun nudges(c: Current, fired: Set<Nudge>, now: Long): Pair<Set<Nudge>, Set<Nudge
     }
     val rate = c.trend.rate
     val on = mapOf(
-        Nudge.LOW to (g < HYPO_MGDL), Nudge.VERY_HIGH to (g >= VERY_HIGH_MGDL),
+        Nudge.LOW to (g < HYPO_MGDL), Nudge.VERY_LOW to (g < VERY_LOW_MGDL), Nudge.VERY_HIGH to (g >= VERY_HIGH_MGDL),
         Nudge.LOW_SOON to (c.soon != null), Nudge.DROPPING to (rate != null && rate < -3),
     ).filterValues { it }.keys
     val clear = mapOf(
-        Nudge.LOW to (g >= HYPO_MGDL + 5), Nudge.VERY_HIGH to (g < VERY_HIGH_MGDL - 10),
+        Nudge.LOW to (g >= HYPO_MGDL + 5), Nudge.VERY_LOW to (g >= VERY_LOW_MGDL + 5), Nudge.VERY_HIGH to (g < VERY_HIGH_MGDL - 10),
         Nudge.LOW_SOON to (c.soon == null && g >= LOW_SOON_REARM_MGDL), Nudge.DROPPING to (rate == null || rate > -2),
         Nudge.NO_DATA to true, // readings are back
     ).filterValues { it }.keys
@@ -263,9 +264,14 @@ fun nudges(c: Current, fired: Set<Nudge>, now: Long): Pair<Set<Nudge>, Set<Nudge
 }
 
 /** 1 in the pod's last 4 hours, 2 once it has ended and is in its grace period, otherwise 0. */
-fun podStage(start: Long, now: Long): Int {
-    val left = start + POD_MS - now
-    return if (left <= -POD_GRACE_MS) 0 else if (left <= 0) 2 else if (left <= 4 * HOUR) 1 else 0
+fun podStage(start: Long, now: Long): Int = stage(start, now, POD_MS, POD_GRACE_MS)
+
+/** The same for the sensor: 1 in its last 4 hours, 2 in its grace period, otherwise 0. */
+fun sensorStage(start: Long, now: Long): Int = stage(start, now, SENSOR_MS, SENSOR_GRACE_MS)
+
+private fun stage(start: Long, now: Long, session: Long, grace: Long): Int {
+    val left = start + session - now
+    return if (left <= -grace) 0 else if (left <= 0) 2 else if (left <= 4 * HOUR) 1 else 0
 }
 
 fun sensorLife(start: Long?, now: Long) = life("sensor", start, now, SENSOR_MS, SENSOR_GRACE_MS, SENSOR_WARN_MS)

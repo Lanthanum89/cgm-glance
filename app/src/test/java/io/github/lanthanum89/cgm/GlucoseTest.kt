@@ -197,6 +197,11 @@ class GlucoseTest {
         assertEquals(emptySet<Nudge>(), at(65.0, setOf(Nudge.LOW)).first)
         assertEquals(setOf(Nudge.LOW), at(72.0, setOf(Nudge.LOW)).second) // hovering on the line
         assertEquals(emptySet<Nudge>(), at(75.0, setOf(Nudge.LOW)).second)
+        assertEquals(setOf(Nudge.VERY_LOW), at(53.0, setOf(Nudge.LOW)).first) // a low that got worse speaks again
+        assertEquals(setOf(Nudge.LOW, Nudge.VERY_LOW), at(53.0, emptySet()).first)
+        assertEquals(emptySet<Nudge>(), at(53.0, setOf(Nudge.LOW, Nudge.VERY_LOW)).first)
+        assertEquals(setOf(Nudge.LOW, Nudge.VERY_LOW), at(57.0, setOf(Nudge.LOW, Nudge.VERY_LOW)).second) // hovering on 3.0
+        assertEquals(setOf(Nudge.LOW), at(59.0, setOf(Nudge.LOW, Nudge.VERY_LOW)).second)
         assertEquals(setOf(Nudge.VERY_HIGH), at(250.0, emptySet()).first)
         val drop = nudges(current(run(200.0, 180.0, 160.0, 140.0, 120.0), band, now), emptySet(), now)
         assertEquals(setOf(Nudge.LOW_SOON, Nudge.DROPPING), drop.first)
@@ -224,6 +229,11 @@ class GlucoseTest {
 
     @Test fun podStages() {
         assertEquals(listOf(0, 1, 2, 0), listOf(60, 69, 73, 81).map { podStage(now - it * HOUR, now) })
+    }
+
+    @Test fun sensorStages() {
+        val day10 = 10 * 24
+        assertEquals(listOf(0, 1, 2, 2, 0), listOf(day10 - 5, day10 - 3, day10 + 1, day10 + 11, day10 + 13).map { sensorStage(now - it * HOUR, now) })
     }
 
     @Test fun cleansLinks() {

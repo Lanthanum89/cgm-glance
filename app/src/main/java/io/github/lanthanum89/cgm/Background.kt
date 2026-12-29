@@ -203,12 +203,13 @@ object Alerts {
     const val READING_ID = 1
     const val RECHECK_ID = 2
     private const val POD_ID = 3
+    private const val SENSOR_ID = 4
     private const val NUDGE_ID = 10
 
     fun channels(context: Context) {
         val m = context.getSystemService(NotificationManager::class.java)
         m.createNotificationChannel(NotificationChannel("reading", "Current reading", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
-        m.createNotificationChannel(NotificationChannel("nudge", "Low, high, no data and pod nudges", NotificationManager.IMPORTANCE_HIGH))
+        m.createNotificationChannel(NotificationChannel("nudge", "Low, high, no data, sensor and pod nudges", NotificationManager.IMPORTANCE_HIGH))
         m.createNotificationChannel(NotificationChannel("recheck", "Recheck reminder", NotificationManager.IMPORTANCE_HIGH))
     }
 
@@ -228,11 +229,13 @@ object Alerts {
         val (fire, fired) = nudges(c, Store.fired, now)
         for (n in Store.fired - fired) NotificationManagerCompat.from(context).cancel(NUDGE_ID + n.ordinal)
         Store.fired = fired
+        // A low already says it all, so the others don't pile on at the same moment. Very low speaks over low.
+        val loudest = listOf(Nudge.VERY_LOW, Nudge.LOW).firstOrNull { it in fire }
         if (settings.nudges) for (n in fire) {
-            // Low already says it all, so the others don't pile on at the same moment.
-            if (n != Nudge.LOW && Nudge.LOW in fire) continue
+            if (loudest != null && n != loudest) continue
             val title = when (n) {
                 Nudge.LOW -> "Low"
+                Nudge.VERY_LOW -> "Very low"
                 Nudge.VERY_HIGH -> "Very high"
                 Nudge.LOW_SOON -> "Low in about ${c.soon} min"
                 Nudge.DROPPING -> "Dropping fast"
@@ -243,17 +246,30 @@ object Alerts {
                 else "${c.value} ${units.label}, ${c.trend.arrow?.words ?: "no trend yet"}"
             post(context, NUDGE_ID + n.ordinal, message(context, "nudge", title, text, c.value, c.tier))
         }
-        val pod = s.podFeed ?: return
-        val stage = podStage(pod, now)
-        val (lastPod, lastStage) = Store.podNudged
-        if (stage == 0 || (lastPod == pod && lastStage >= stage)) return
-        Store.podNudged = pod to stage
-        val left = pod + POD_MS - now
-        if (settings.nudges) post(
-            context, POD_ID,
-            if (stage == 1) message(context, "nudge", "Pod change due", "In ${duration(left)}, at ${dayClock(pod + POD_MS)}", "Pod")
-            else message(context, "nudge", "Pod has ended", "${duration(left + POD_GRACE_MS)} of grace left", "Pod")
-        )
+        s.sensorStart?.let { sensor ->
+            val stage = sensorStage(sensor, now)
+            val (lastSensor, lastStage) = Store.sensorNudged
+            if (stage == 0 || (lastSensor == sensor && lastStage >= stage)) return@let
+            Store.sensorNudged = sensor to stage
+            val left = sensor + SENSOR_MS - now
+            if (settings.nudges) post(
+                context, SENSOR_ID,
+                if (stage == 1) message(context, "nudge", "Sensor change due", "In ${duration(left)}, at ${dayClock(sensor + SENSOR_MS)}", "CGM")
+                else message(context, "nudge", "Sensor has ended", "${duration(left + SENSOR_GRACE_MS)} of grace left", "CGM")
+            )
+        }
+        s.podFeed?.let { pod ->
+            val stage = podStage(pod, now)
+            val (lastPod, lastStage) = Store.podNudged
+            if (stage == 0 || (lastPod == pod && lastStage >= stage)) return@let
+            Store.podNudged = pod to stage
+            val left = pod + POD_MS - now
+            if (settings.nudges) post(
+                context, POD_ID,
+                if (stage == 1) message(context, "nudge", "Pod change due", "In ${duration(left)}, at ${dayClock(pod + POD_MS)}", "Pod")
+                else message(context, "nudge", "Pod has ended", "${duration(left + POD_GRACE_MS)} of grace left", "Pod")
+            )
+        }
     }
 
     /** The state's colour for a notification: always the Light look's, because Dark's are made for a black screen. */
