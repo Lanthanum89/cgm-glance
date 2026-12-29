@@ -173,11 +173,19 @@ object Store {
                 old.copy(fails = old.fails + 1, error = e.message)
             }
             if (_settings.value.link != link) return@withContext
-            show(next)
-            if (next.error == null) {
-                val withDetails = details(feed, next, now)
-                if (_settings.value.link == link) show(withDetails)
+            if (next.error != null) {
+                show(next)
+                return@withContext
             }
+            // The screen gets the readings straight away, but the file is written once, when the details are in too.
+            _snapshot.value = next
+            val withDetails = try {
+                details(feed, next, now)
+            } catch (e: Exception) {
+                if (_settings.value.link == link) write(next) // the readings are kept even if the details went wrong
+                throw e
+            }
+            if (_settings.value.link == link) show(withDetails)
         }
     }
 
