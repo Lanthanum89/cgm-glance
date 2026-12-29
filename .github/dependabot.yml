@@ -1,4 +1,5 @@
-# The workflow's actions are pinned to exact commits. This offers the newer ones, once a month.
+# The workflow's actions are pinned to exact commits. This offers the newer ones, once a month,
+# and the same for the app's Gradle plugins and libraries.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -10,3 +11,11 @@ updates:
       # open source. Staying on v5 until that is a decision someone has made.
       - dependency-name: gradle/actions
         update-types: ["version-update:semver-major"]
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      # One pull request for all of them, because every merge to main publishes a release.
+      gradle:
+        patterns: ["*"]
