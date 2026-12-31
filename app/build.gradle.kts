@@ -26,7 +26,13 @@ android {
         }
     }
     buildTypes {
-        release { if (keystore != null) signingConfig = signingConfigs.getByName("release") }
+        release {
+            if (keystore != null) signingConfig = signingConfigs.getByName("release")
+            // Leaves out the Compose and Material code and the resources the app never uses.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

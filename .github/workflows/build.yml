@@ -53,6 +53,10 @@ jobs:
           "$(ls -d $ANDROID_HOME/build-tools/* | tail -1)/apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk
           mv app/build/outputs/apk/release/app-release.apk glucose.apk
           rm "$KEYSTORE_FILE"
+      # A run started by hand publishes nothing, so the APK is kept here to try on a phone before a merge releases it.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'workflow_dispatch'
+        with: { name: glucose-apk, path: glucose.apk, retention-days: 7 }
       - name: Publish
         if: github.event_name == 'push'
         env: { GH_TOKEN: "${{ github.token }}" }
